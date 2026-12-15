@@ -210,7 +210,8 @@ function bashEffects(input, result, base, ctx) {
     }
   }
   if (forged && !hasMr) found.push(mrAction(forged, about, base));
-  return found.filter(Boolean).map((e, i) => (i ? { ...e, id: `${base.id}#${i}` } : e));
+  // A background command is a task, listed in Tâches: only a recognised effect stays.
+  return found.filter((e) => !(input.run_in_background && e?.kind === 'unknown')).filter(Boolean).map((e, i) => (i ? { ...e, id: `${base.id}#${i}` } : e));
 }
 
 const ARTIFACT_URL = /https:\/\/claude\.ai\/(?:code\/)?artifact\/[\w-]+/;
@@ -318,6 +319,8 @@ function effectsOfCall(use, result, titleOfFile, ctx) {
   const json = result && !result.is_error ? jsonOf(result) : null;
   const mcp = /^mcp__(?:claude_ai_)?(.+?)__(.+)$/.exec(use.name);
   if (use.name === 'Bash') return bashEffects(input, result, base, ctx);
+  // A watch is a task, listed in Tâches.
+  if (use.name === 'Monitor') return [];
   if (use.name === 'Artifact') return [artifactEffect(input, result, base, titleOfFile)].filter(Boolean);
   const known = use.name === 'Write' ? localDraftEffect(input.file_path, input.content, base)
     : mcp?.[1] === 'Slack' ? slackEffect(mcp[2], input, json, base)

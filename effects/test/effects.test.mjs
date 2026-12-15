@@ -721,3 +721,13 @@ test('the harness’s own notes are not a command’s output', () => {
   const [run] = effectsOf(call('Bash', { command: 'frobnicate' }, 'done\nShell cwd was reset to /x\n[This command modified 1 file you\'ve previously read: a. Call Read before editing.]'));
   assert.equal(run.output, 'done');
 });
+
+test('a Monitor watch and an unrecognised background command are tasks, not effects', () => {
+  assert.deepEqual(effectsOf(call('Monitor', { command: 'until [ -f /home/me/page.json ]; do sleep 1; done', description: 'wait' }, 'done')), []);
+  assert.deepEqual(effectsOf(call('Bash', { command: 'node /home/me/rig.mjs', run_in_background: true }, 'started')), []);
+  assert.equal(effectsOf(call('Bash', { command: 'node /home/me/rig.mjs' }, 'ok')).length, 1);
+});
+
+test('a test run is left to Tests', () => {
+  assert.deepEqual(effectsOf(call('Bash', { command: 'npm test' }, 'ok')), []);
+});

@@ -59,8 +59,9 @@ test('a card holds a type, a title, a status and a category, whatever the kind',
   for (const c of cards) {
     const head = find(c, (n) => /fx-head/.test(n.attrs.class ?? ''))[0];
     assert.equal(head.children.length, 4, c.attrs['data-effect']);
-    assert.deepEqual(find(c, (n) => /fx-(excerpt|detail|where|to|foot|why|head-acts)\b/.test(n.attrs.class ?? '')), [], c.attrs['data-effect']);
+    assert.deepEqual(find(c, (n) => /fx-(excerpt|detail|where|to|why|head-acts)\b/.test(n.attrs.class ?? '')), [], c.attrs['data-effect']);
     assert.equal(find(c, (n) => n.tag === 'button').length, 0, c.attrs['data-effect']);
   }
   assert.match(textOf(cards[0]), /irréversible/);
+  assert.equal(find(cards[0], (n) => /fx-foot/.test(n.attrs.class ?? '')).length, 1);
 });

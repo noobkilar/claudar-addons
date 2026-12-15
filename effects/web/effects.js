@@ -194,6 +194,7 @@ export function watchEffects() {
   }, 2_000);
 }
 
+const when = (iso) => el('time', { datetime: iso ?? '' }, iso ? relativeTime(iso) : '');
 const stateChip = (state) => (EFFECT_STATE_LABEL[state] ? ui.chip(EFFECT_STATE_LABEL[state], { tone: state === 'failed' ? 'danger' : 'neutral', class: `fx-${state}` }) : '');
 // The card's status: where the action stands, plus the mark of one that cannot be taken back.
 const statusOf = (e) => (e.isCancelled ? 'mis de côté' : STATUS_LABEL[e.state] ?? STATUS_LABEL.done);
@@ -678,7 +679,7 @@ function localized(node, text) {
 
 // One action as it was at that moment: no history, no count, no message frame.
 function card(e, viewId, { isNew = false } = {}) {
-  const node = ui.card([...cardHead(e, { title: cardTitleNode(e) }), isNew ? el('span', { class: 'fx-new', role: 'img', 'aria-label': 'nouveau' }) : ''], { tag: 'article', class: `fx-card fx-c-${e.kind} fx-k-${e.kind} fx-clickable${isNew ? ' is-new' : ''}`, title: 'Clic pour tous les détails',
+  const node = ui.card([...cardHead(e, { title: cardTitleNode(e) }), isNew ? el('span', { class: 'fx-new', role: 'img', 'aria-label': 'nouveau' }) : '', el('div', { class: 'fx-foot' }, when(e.at))], { tag: 'article', class: `fx-card fx-c-${e.kind} fx-k-${e.kind} fx-clickable${isNew ? ' is-new' : ''}`, title: 'Clic pour tous les détails',
     onclick: (ev) => { if (!ev.target.closest('button, a, textarea, input, select')) openPreview(e, viewId); },
     'data-group': e.group, 'data-effect': e.id,
     'data-view': isNew ? viewId : null,
@@ -695,7 +696,7 @@ function objectCard(o, actions, viewId, { isNew = false } = {}) {
   const entries = el('ul', { class: 'fx-entries' }, ...ui.pager([...o.entries].reverse(), { key: pagerKeyOf(viewId, `entries:${o.object}`), render: (x) => el('li', { class: x.isObserved ? 'is-observed' : '' },
     el('time', { datetime: x.at }, new Date(x.at).toLocaleString(uiLocale(), { weekday: 'short', hour: '2-digit', minute: '2-digit' })),
     el('span', {}, x.verb, x.isObserved ? ' (observé)' : ''), stateChip(x.state)) }));
-  const node = ui.card([...cardHead({ ...latest, category: o.category }, { verb, title: latest.why && cardTitle(latest) === latest.why ? localized(el('span', { class: 'fx-title' }, latest.why), latest.why) : el('span', { class: 'fx-title' }, cardTitle(latest) || o.title || '') }), entries], { tag: 'article', class: `fx-card fx-c-${latest.kind ?? first?.kind} fx-k-${latest.kind ?? first?.kind} fx-clickable${isNew ? ' is-new' : ''}`, title: 'Clic pour tous les détails',
+  const node = ui.card([...cardHead({ ...latest, category: o.category }, { verb, title: latest.why && cardTitle(latest) === latest.why ? localized(el('span', { class: 'fx-title' }, latest.why), latest.why) : el('span', { class: 'fx-title' }, cardTitle(latest) || o.title || '') }), entries, el('div', { class: 'fx-foot' }, when(latest.at))], { tag: 'article', class: `fx-card fx-c-${latest.kind ?? first?.kind} fx-k-${latest.kind ?? first?.kind} fx-clickable${isNew ? ' is-new' : ''}`, title: 'Clic pour tous les détails',
     onclick: (ev) => { if (!ev.target.closest('button, a, textarea, input, select')) openPreview(latest, viewId); },
     'data-view': isNew ? viewId : null, 'data-fx-id': isNew ? latest.id : null, 'data-group': latest.group, 'data-effect': latest.id });
   return watchSeen(node, isNew);

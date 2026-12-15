@@ -762,7 +762,7 @@ function categoryPicker(viewId, groups, hidden) {
     isPickerOpen = menu.hidden;
     menu.hidden = !isPickerOpen;
     button.setAttribute('aria-expanded', String(isPickerOpen));
-  } }, 'Catégories : ', el('b', {}, label), newBadge(totalNew), el('span', { class: 'fx-pick-chev', 'aria-hidden': 'true' }, '▾'));
+  } }, el('span', { class: 'fx-pick-prefix' }, 'Catégories : '), el('b', {}, label), newBadge(totalNew), el('span', { class: 'fx-pick-chev', 'aria-hidden': 'true' }, '▾'));
   // Ticking a box redraws the list: the menu stays where it was scrolled.
   if (isPickerOpen) requestAnimationFrame(() => { menu.scrollTop = pickerScrollTop; });
   return el('div', { class: `fx-pick${hidden.length ? ' active' : ''}` }, button, menu);

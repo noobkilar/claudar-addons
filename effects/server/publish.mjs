@@ -1,14 +1,16 @@
 import { execFile } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { shareable } from './rules.mjs';
 
 // The maintainer's rules, proposed to everyone: added to rules.json on a branch of their own, in a
-// throwaway worktree so that no checkout in use is touched, then opened as a pull request.
+// throwaway clone of the catalog (the installed addon is not inside a checkout), then opened as a pull request.
 
 const exec = promisify(execFile);
-const RULES = join('addons', 'effects', 'rules.json');
+const CATALOG = 'noobkilar/claudar-addons';
+const RULES = join('effects', 'rules.json');
 const runCommand = async (command, args, options) => (await exec(command, args, { ...options, timeout: 120_000 })).stdout;
 
 // JSON with each list of words on its line, so that a publication's diff shows the rules alone.
@@ -24,16 +26,16 @@ function addTo(file, rules) {
 }
 
 // The pull request's URL, or null when there is nothing new to publish.
-export async function publishRules({ repo, rules, run = runCommand, now = Date.now }) {
-  const stamp = now();
-  const branch = `ops/effects-rules-${stamp}`;
-  const tree = join(dirname(repo), '.worktrees', `${basename(repo)}-effects-rules-${stamp}`);
-  const git = (args, cwd = tree) => run('git', args, { cwd });
-  await git(['fetch', '-q', 'origin', 'main'], repo);
-  await git(['worktree', 'add', '--no-track', '-b', branch, tree, 'origin/main'], repo);
+export async function publishRules({ rules, run = runCommand, now = Date.now, scratch = () => mkdtempSync(join(tmpdir(), 'claudar-effects-')) }) {
+  const branch = `ops/effects-rules-${now()}`;
+  const dir = scratch();
+  const tree = join(dir, 'catalog');
+  const git = (args) => run('git', args, { cwd: tree });
   let isPushed = false;
   let url = null;
   try {
+    await run('gh', ['repo', 'clone', CATALOG, tree, '--', '--depth', '1'], { cwd: dir });
+    await git(['switch', '--no-track', '-c', branch]);
     const count = addTo(join(tree, RULES), rules);
     if (!count) return null;
     const title = `[OPS] Effects: ${count} shared rule${count > 1 ? 's' : ''}`;
@@ -45,9 +47,7 @@ export async function publishRules({ repo, rules, run = runCommand, now = Date.n
     return url;
   } finally {
     // Tidying must not hide what happened.
-    const tidy = (args) => git(args, repo).catch((e) => process.emitWarning(`effects publish: ${e.message}`));
-    if (isPushed && !url) await tidy(['push', 'origin', '--delete', branch]);
-    await tidy(['worktree', 'remove', '--force', tree]);
-    await tidy(['branch', '-D', branch]);
+    if (isPushed && !url) await git(['push', 'origin', '--delete', branch]).catch((e) => process.emitWarning(`effects publish: ${e.message}`));
+    rmSync(dir, { recursive: true, force: true });
   }
 }

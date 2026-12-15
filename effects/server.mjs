@@ -1,7 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { use } from './server/core.mjs';
 import { effectsOf, draftPrompt, attachWorktreeState, jiraDraftFile, jiraObservationsOf, jiraStatusesOf, latestDraftIdsOf, observedChanges, settleActions } from './server/effects.mjs';
 import { createDraftTrace } from './server/drafttrace.mjs';
@@ -149,7 +148,7 @@ export function activate(claudar) {
         if (isPublishing) return { status: 409, json: { code: 'already_publishing' } };
         isPublishing = true;
         try {
-          const url = await publishRules({ repo: claudar.repoDir ?? fileURLToPath(new URL('../..', import.meta.url)).replace(/\/$/, ''), rules: rules.own() });
+          const url = await publishRules({ rules: rules.own() });
           return url ? { json: { url } } : { status: 409, json: { code: 'nothing_to_publish' } };
         } catch (e) {
           return { status: 502, json: { code: 'publish_failed', message: String(e.stderr || e.message).slice(0, 300) } };

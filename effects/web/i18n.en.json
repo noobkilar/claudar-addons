@@ -68,7 +68,6 @@
  "Aucune règle pour l’instant.": "No rule yet.",
  "Je maintiens ce dépôt": "I maintain this repository",
  "Mis de côté dans Claudar ; le brouillon reste dans Slack": "Set aside in Claudar; the draft stays in Slack",
- "Clic pour l’aperçu": "Click for the preview",
  " (observé)": " (observed)",
  "Réglages des effets": "Effect settings",
  "Pas encore vus à l’écran : {}": "Not seen on screen yet: {}",
@@ -101,5 +100,16 @@
  "Lecture impossible.": "Could not read it.",
  "Fichier coupé à 100 Ko.": "File cut at 100 KB.",
  "Hooks du dépôt": "Repository hooks",
- "Ce qui tourne autour de tes commits et de tes push. Claudar ne les lance jamais.": "What runs around your commits and pushes. Claudar never runs them."
+ "Ce qui tourne autour de tes commits et de tes push. Claudar ne les lance jamais.": "What runs around your commits and pushes. Claudar never runs them.",
+ "Clic pour tous les détails": "Click for every detail",
+ "Type": "Type",
+ "Catégorie": "Category",
+ "Action": "Action",
+ "Note": "Note",
+ "Détails": "Details",
+ "Contenu": "Content",
+ "fait": "done",
+ "irréversible": "irreversible",
+ "mis de côté": "set aside",
+ "Pourquoi": "Why"
 }

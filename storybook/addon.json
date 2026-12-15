@@ -1,0 +1,14 @@
+{
+  "id": "storybook",
+  "apiVersion": 1,
+  "name": "Storybook",
+  "version": "1.0.0",
+  "description": "The stories the session wrote or named, playable in a modal with their controls.",
+  "scope": "session",
+  "icon": "M5 3h14v18H5zM9 3v8l2.5-2 2.5 2V3",
+  "web": "web.js",
+  "server": "server.mjs",
+  "needs": ["A Storybook running on this machine (addons.storybook.url, default http://localhost:6006)"],
+  "rules": ["rules/use-it.md"],
+  "skills": ["skills/storybook"]
+}

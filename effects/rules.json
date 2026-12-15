@@ -1,0 +1,28 @@
+{
+  "readOnly": {
+    "programs": ["[", "awk", "basename", "break", ":", "cat", "cd", "command", "uptime", "wslpath", "fgrep", "claudar-open", "column", "comm", "continue", "cut", "date", "df", "diff", "dirname", "du", "echo", "env", "exit", "export", "false", "file", "grep", "head", "id", "journalctl", "jq", "less", "local", "loginctl", "ls", "md5sum", "mktemp", "more", "nl", "od", "pgrep", "popd", "printenv", "printf", "ps", "pushd", "pwd", "read", "readlink", "realpath", "return", "rg", "seq", "set", "sha256sum", "shellcheck", "shift", "sleep", "sort", "ss", "stat", "strings", "tail", "tee", "test", "tr", "tree", "true", "type", "uname", "uniq", "unset", "wait", "wc", "which", "whoami", "xxd", "yq"],
+    "subcommands": {
+      "apt": ["list", "search", "show", "policy"],
+      "apt-cache": ["*"],
+      "claude": ["mcp list", "plugin list"],
+      "claudar-api": ["find", "doc", "send GET"],
+      "crontab": ["-l"],
+      "docker": ["ps", "images", "logs", "inspect", "version", "info", "compose ps", "compose logs", "compose config"],
+      "gh": ["pr view", "pr list", "pr diff", "pr checks", "pr status", "issue view", "issue list", "issue status", "repo view", "release view", "release list", "run view", "run list", "run watch", "workflow view", "workflow list", "auth status", "search"],
+      "git": ["status", "log", "diff", "show", "rev-parse", "ls-files", "ls-tree", "ls-remote", "grep", "merge-base", "describe", "blame", "cat-file", "rev-list", "shortlog", "for-each-ref", "check-ignore", "fetch", "reflog", "help", "version", "worktree list", "stash list", "remote -v", "remote show", "remote get-url", "config --get", "config --list", "config -l"],
+      "glab": ["mr view", "mr list", "mr diff", "issue view", "issue list", "ci view", "ci status", "auth status", "repo view"],
+      "herdr": ["pane list", "pane read", "pane get", "tab list", "workspace list", "agent list", "agent get", "status"],
+      "kubectl": ["get", "describe", "logs", "version"],
+      "npm": ["ls", "list", "view", "info", "outdated", "why", "prefix", "root", "config get"],
+      "pip": ["list", "show", "freeze"],
+      "playwright-cli": ["snapshot", "screenshot", "console", "requests", "list", "close", "close-all", "tab-list", "resize"],
+      "rtk": ["config", "gain", "rewrite", "recall", "read"],
+      "timedatectl": ["show", "status"],
+      "snap": ["list", "info", "find"],
+      "systemctl": ["status", "is-active", "is-enabled", "is-failed", "show", "list-units", "list-unit-files", "list-timers", "cat"]
+    },
+    "tools": ["Agent", "AskUserQuestion", "DesignSync", "EnterPlanMode", "ExitPlanMode", "Glob", "Grep", "ListAgents", "ListMcpResourcesTool", "PushNotification", "Read", "ReadMcpResourceTool", "ReadNotifications", "ReportFindings", "SendUserFile", "Skill", "SubagentHandback", "Task", "TaskCreate", "TaskGet", "TaskList", "TaskOutput", "TaskStop", "TaskUpdate", "TodoWrite", "ToolSearch", "WebFetch", "WebSearch", "BashOutput", "KillShell"]
+  },
+  "hiddenGroups": ["project/files", "project/commits", "machine/cache", "approved"],
+  "rules": []
+}

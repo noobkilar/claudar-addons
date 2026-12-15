@@ -1,6 +1,23 @@
 {
-  "name": "Claudar addons",
+  "name": "Claudar Official",
   "addons": [
-    { "id": "storybook", "name": "Storybook", "description": "The stories the session wrote or named, playable in a modal with their controls.", "path": "storybook" }
+    {
+      "id": "effects",
+      "name": "Effets",
+      "description": "Ce que la session a fait hors d’elle-même : brouillons, tickets Jira, PR et MR, worktrees, poste.",
+      "path": "effects"
+    },
+    {
+      "id": "hello",
+      "name": "Hello",
+      "description": "Counts the prompts of the selected session: the smallest addon, a starting point for your own.",
+      "path": "hello"
+    },
+    {
+      "id": "storybook",
+      "name": "Storybook",
+      "description": "The stories the session wrote or named, playable in a modal with their controls.",
+      "path": "storybook"
+    }
   ]
 }

@@ -46,6 +46,13 @@
       "description": "Le plan ou la spec que la session suit, en direct : ses tâches, le registre d’exécution, les tickets et leur statut, et la liste de tâches de Claude.",
       "path": "plan",
       "scope": "session"
+    },
+    {
+      "id": "api",
+      "name": "API",
+      "description": "Les appels d’API de la session (claudar-api) et les tiens : la réponse lisible, la requête, la doc OpenAPI de l’endpoint ; « Modifier et rejouer » renvoie un appel.",
+      "path": "api",
+      "scope": "session"
     }
   ]
 }

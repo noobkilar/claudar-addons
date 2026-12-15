@@ -1,0 +1,101 @@
+#!/usr/bin/env node
+// claudar-api send <METHOD> <path-or-url> [--as <identity>] [--body <json>|@file] [--header k:v]... [--api <name>]
+// claudar-api doc <METHOD> <path> [--api <name>]
+// claudar-api find <words> [--api <name>]
+// Sends an API call through Claudar, which holds the identities and shows the call to the developer.
+// Exit 0 for a 2xx, 1 for any other status, 2 refused or Claudar not running.
+import { readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+
+const MAX_LINES = 200;
+const port = process.env.CLAUDAR_PORT || '3020';
+const secretFile = join(process.env.XDG_STATE_HOME || join(homedir(), '.local', 'state'), 'claudar', 'secret');
+const usage = 'usage: claudar-api send <METHOD> <path-or-url> [--as <identity>] [--body <json>|@file] [--header k:v]... [--api <name>]\n'
+  + '       claudar-api doc <METHOD> <path> [--api <name>]\n'
+  + '       claudar-api find <words> [--api <name>]';
+const fail = (message, code = 2) => { process.stderr.write(`${message}\n`); process.exit(code); };
+
+const [command, ...rest] = process.argv.slice(2);
+const positional = [];
+const options = { headers: {} };
+for (let i = 0; i < rest.length; i += 1) {
+  const arg = rest[i];
+  if (arg === '--as' || arg === '--api' || arg === '--body') options[arg.slice(2)] = rest[++i];
+  else if (arg === '--header') {
+    const h = rest[++i] ?? '';
+    const at = h.indexOf(':');
+    if (at < 1) fail(`bad header « ${h} », expected name:value`);
+    options.headers[h.slice(0, at).trim()] = h.slice(at + 1).trim();
+  } else positional.push(arg);
+}
+
+let secret;
+try { secret = readFileSync(secretFile, 'utf8').trim(); } catch { fail('Claudar is not running (no secret file): tell the developer, there is no fallback'); }
+
+async function call(method, path, body) {
+  try {
+    const res = await fetch(`http://127.0.0.1:${port}${path}`, {
+      method,
+      headers: { 'x-claudar-secret': secret, origin: `http://127.0.0.1:${port}`, ...(body ? { 'content-type': 'application/json' } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+      signal: AbortSignal.timeout(250_000),
+    });
+    const answer = await res.json();
+    if (answer.code === 'addon_off' || (res.status === 404 && answer.code === 'not_found')) fail('the API addon is off or not installed in Claudar (Settings › Addons): tell the developer');
+    return answer;
+  } catch (err) {
+    if (err?.name === 'TimeoutError') fail('no answer from Claudar in 250 s');
+    fail(`Claudar is not running on 127.0.0.1:${port}: tell the developer, there is no fallback`);
+  }
+}
+
+function printBody(text, isJson) {
+  let shown = text;
+  if (isJson) { try { shown = JSON.stringify(JSON.parse(text), null, 2); } catch {} }
+  const lines = String(shown).split('\n');
+  process.stdout.write(`${lines.slice(0, MAX_LINES).join('\n')}\n`);
+  if (lines.length > MAX_LINES) process.stdout.write(`… (${lines.length} lines, ${Buffer.byteLength(text)} bytes in all)\n`);
+}
+
+const NO_API = 'no API declared in the profile: find and doc need apis.list with an openapi document';
+
+const apiParam = options.api ? `&api=${encodeURIComponent(options.api)}` : '';
+
+if (command === 'send') {
+  const [method, target] = positional;
+  if (!method || !target) fail(usage);
+  let body = null;
+  if (options.body != null) {
+    const raw = options.body.startsWith('@') ? readFileSync(options.body.slice(1), 'utf8') : options.body;
+    try { body = JSON.parse(raw); } catch { body = raw; }
+  }
+  const waiting = setTimeout(() => process.stderr.write(`waiting for Claudar: ${method.toUpperCase()} ${target} (a call outside localhost waits for the developer's click)\n`), 1500);
+  const answer = await call('POST', '/x/api/send', { sessionId: process.env.CLAUDE_CODE_SESSION_ID || null, api: options.api, method, target, body, headers: options.headers, as: options.as ?? null });
+  clearTimeout(waiting);
+  if (answer.status !== 'sent') fail(`${answer.status ?? 'refused'}: ${answer.why ?? 'no reason given'}`);
+  const { call: c } = answer;
+  const r = c.response;
+  process.stdout.write(`${r.status} ${r.statusText ?? ''} · ${r.ms} ms${c.api ? ` · ${c.api}` : ''}${c.as ? ` as ${c.as}` : ''}\n`.replace(/ +·/, ' ·'));
+  printBody(r.body ?? '', r.isJson);
+  process.exit(r.status >= 200 && r.status < 300 ? 0 : 1);
+} else if (command === 'doc') {
+  const [method, path] = positional;
+  if (!method || !path) fail(usage);
+  const answer = await call('GET', `/x/api/doc?method=${encodeURIComponent(method)}&path=${encodeURIComponent(path)}${apiParam}`);
+  if (answer.code) fail(answer.message);
+  if (answer.api === null) fail(NO_API);
+  if (answer.missing) fail(`no OpenAPI document for « ${answer.api} »${answer.hint ? `; generate it with: ${answer.hint}` : ''}`);
+  if (!answer.text) fail(`no ${method.toUpperCase()} ${path} in the OpenAPI document of « ${answer.api} »`, 1);
+  process.stdout.write(`${answer.text}\n`);
+} else if (command === 'find') {
+  if (!positional.length) fail(usage);
+  const answer = await call('GET', `/x/api/find?q=${encodeURIComponent(positional.join(' '))}${apiParam}`);
+  if (answer.code) fail(answer.message);
+  if (answer.api === null) fail(NO_API);
+  if (answer.missing) fail(`no OpenAPI document for « ${answer.api} »${answer.hint ? `; generate it with: ${answer.hint}` : ''}`);
+  if (!answer.found.length) fail('nothing found', 1);
+  for (const f of answer.found) process.stdout.write(`${f.method.padEnd(6)} ${f.path}${f.summary ? `  ${f.summary}` : ''}\n`);
+} else {
+  fail(usage);
+}

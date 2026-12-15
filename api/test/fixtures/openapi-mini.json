@@ -1,0 +1,19 @@
+{
+  "openapi": "3.0.0",
+  "info": { "title": "Mini", "version": "1" },
+  "paths": {
+    "/api/v3/employees": {
+      "get": { "tags": ["Employees"], "summary": "List employees", "parameters": [{ "name": "page", "in": "query", "schema": { "type": "integer" } }], "responses": { "200": { "description": "OK" } } },
+      "post": { "tags": ["Employees"], "summary": "Create an employee", "requestBody": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Employee" } } } }, "responses": { "201": { "description": "Created" }, "422": { "description": "Invalid" } } }
+    },
+    "/api/v3/employees/{id}": {
+      "get": { "tags": ["Employees"], "summary": "Show one employee", "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }], "responses": { "200": { "description": "OK", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Employee" } } } } } }
+    },
+    "/api/v2/authorization/give": {
+      "post": { "tags": ["Auth"], "summary": "Log in", "responses": { "200": { "description": "OK" } } }
+    }
+  },
+  "components": { "schemas": {
+    "Employee": { "type": "object", "properties": { "id": { "type": "integer" }, "name": { "type": "string" }, "manager": { "$ref": "#/components/schemas/Employee" } } }
+  } }
+}

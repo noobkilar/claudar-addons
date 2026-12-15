@@ -1,4 +1,6 @@
 {
   "name": "Claudar addons",
-  "addons": []
+  "addons": [
+    { "id": "storybook", "name": "Storybook", "description": "The stories the session wrote or named, playable in a modal with their controls.", "path": "storybook" }
+  ]
 }

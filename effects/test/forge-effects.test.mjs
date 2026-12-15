@@ -62,3 +62,14 @@ test('each forge keeps its name on its card, both filed as shared code, whatever
   }
 });
 
+
+test('a pull request or an issue is titled by its --title, its description or its number, never its command', () => {
+  const titleOf = (command, description) => effectsOf([
+    { type: 'assistant', timestamp: '2026-12-12T10:00:00Z', message: { content: [{ type: 'tool_use', id: 't', name: 'Bash', input: { command, ...(description && { description }) } }] } },
+    { type: 'user', timestamp: '2026-12-12T10:00:01Z', message: { content: [{ type: 'tool_result', tool_use_id: 't', content: 'https://github.com/o/r/pull/7' }] } },
+  ]).find((e) => e.kind === 'mr')?.title;
+  assert.equal(titleOf('cd /tmp/x && gh issue create -R o/r --title "Effects: put the time back" --body "b"'), 'Effects: put the time back');
+  assert.equal(titleOf("gh pr create --title 'Fix it' --body b"), 'Fix it');
+  assert.equal(titleOf('gh pr merge 7 --merge', 'Merge the fix'), 'Merge the fix');
+  assert.equal(titleOf('gh pr merge 7 --merge'), 'PR #7');
+});

@@ -8,12 +8,6 @@
       "path": "effects"
     },
     {
-      "id": "hello",
-      "name": "Hello",
-      "description": "Counts the prompts of the selected session: the smallest addon, a starting point for your own.",
-      "path": "hello"
-    },
-    {
       "id": "storybook",
       "name": "Storybook",
       "description": "The stories the session wrote or named, playable in a modal with their controls.",

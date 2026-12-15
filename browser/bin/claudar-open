@@ -1,0 +1,41 @@
+#!/usr/bin/env node
+// claudar-open <url-or-path|story:<id>> [--title <text>] [--note <text>]
+// Shows the developer a page in Claudar's Navigateur. A path resolves on this session's dev server.
+// Returns at once: exit 0 shown, 2 refused or Claudar not running.
+import { readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+
+const port = process.env.CLAUDAR_PORT || '3020';
+const secretFile = join(process.env.XDG_STATE_HOME || join(homedir(), '.local', 'state'), 'claudar', 'secret');
+const fail = (message) => { process.stderr.write(`${message}\n`); process.exit(2); };
+
+const args = process.argv.slice(2);
+const options = {};
+const positional = [];
+for (let i = 0; i < args.length; i += 1) {
+  if (args[i] === '--title' || args[i] === '--note') options[args[i].slice(2)] = args[++i];
+  else positional.push(args[i]);
+}
+const [target] = positional;
+if (!target) fail('usage: claudar-open <url-or-path|story:<id>> [--title <text>] [--note <text>]');
+
+let secret;
+try { secret = readFileSync(secretFile, 'utf8').trim(); } catch { fail('Claudar is not running (no secret file): tell the developer, there is no fallback'); }
+
+let res;
+try {
+  res = await fetch(`http://127.0.0.1:${port}/x/browser/open`, {
+    method: 'POST',
+    headers: { 'x-claudar-secret': secret, origin: `http://127.0.0.1:${port}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ sessionId: process.env.CLAUDE_CODE_SESSION_ID || null, target, title: options.title ?? null, note: options.note ?? null, cwd: process.cwd() }),
+    signal: AbortSignal.timeout(15_000),
+  });
+} catch {
+  fail(`Claudar is not running on 127.0.0.1:${port}: tell the developer, there is no fallback`);
+}
+const answer = await res.json().catch(() => ({}));
+if (answer.code === 'addon_off' || (res.status === 404 && answer.code === 'not_found')) fail('the Browser addon is off or not installed in Claudar (Settings › Addons): tell the developer');
+if (!res.ok || !answer.page) fail(`refused: ${answer.why ?? answer.message ?? res.status}`);
+process.stdout.write(`shown in Claudar: ${answer.page.url}\n`);
+if (!answer.page.isFramable) process.stdout.write('not framable, the developer gets a Chrome button\n');

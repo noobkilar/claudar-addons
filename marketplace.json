@@ -12,6 +12,12 @@
       "name": "Storybook",
       "description": "The stories the session wrote or named, playable in a modal with their controls.",
       "path": "storybook"
+    },
+    {
+      "id": "chatmode",
+      "name": "Chatmode",
+      "description": "La conversation vocale avec tes sessions herdr : le bouton du micro dans la barre du haut.",
+      "path": "chatmode"
     }
   ]
 }

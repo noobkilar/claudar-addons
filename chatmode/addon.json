@@ -1,0 +1,18 @@
+{
+  "id": "chatmode",
+  "apiVersion": 1,
+  "name": "Chatmode",
+  "version": "1.0.0",
+  "description": "La conversation vocale avec tes sessions herdr : le bouton du micro dans la barre du haut.",
+  "scope": "global",
+  "icon": "M12 14a3 3 0 0 0 3-3V5a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1a7 7 0 0 0 6-6.9z",
+  "web": "web.js",
+  "server": "server.mjs",
+  "needs": ["chatmode"],
+  "i18n": "web/i18n.en.json",
+  "settings": [
+    { "key": "stateDir", "label": "State folder", "type": "text", "default": "", "help": "Where chatmode keeps its log. Empty: ~/.local/state/chatmode." },
+    { "key": "speechDir", "label": "Speech folder", "type": "text", "default": "", "help": "The folder name in the runtime directory. Empty: chatmode-speech." },
+    { "key": "socket", "label": "Socket", "type": "text", "default": "", "help": "The socket name in the runtime directory. Empty: chatmode.sock." }
+  ]
+}

@@ -170,10 +170,21 @@ function findingAction(found, { command, describe, clause }, base) {
   return { ...shared, title: found.title, verb: found.verb, key: found.object, link: null, ref: { path: found.path ?? null } };
 }
 
-function mrAction(forged, { command, describe, output }, base) {
+// What a pull request or an issue is called: its --title, else the session's description, else its number.
+function forgeTitleOf({ command, description, output }, forged) {
+  const flag = /(?:--title|-t)(?:\s+|=)(?:"((?:[^"\\]|\\.)*)"|'([^']*)'|(\S+))/.exec(command);
+  const given = flag?.[1] ?? flag?.[2] ?? flag?.[3];
+  if (given) return given;
+  if (description) return description;
+  const number = /\/(?:pull|issues|merge_requests)\/(\d+)/.exec(output)?.[1] ?? /\b(?:pr|mr|issue)\s+[a-z]+\s+#?(\d+)\b/.exec(command)?.[1];
+  const noun = forged.noun === 'issue' ? 'Issue' : forged.forge === 'github' ? 'PR' : 'MR';
+  return number ? `${noun} #${number}` : noun;
+}
+
+function mrAction(forged, { command, describe, description, output }, base) {
   // Only a pull or merge request command is about the MR a URL names; an issue's text may quote one.
   const ref = forged.noun === 'pr' ? mrRefOf(output) ?? mrRefOf(command) : null;
-  return { ...base, kind: 'mr', forge: forged.forge, title: describe, command, link: ref ? linkOf(ref) : null, ref };
+  return { ...base, kind: 'mr', forge: forged.forge, title: forgeTitleOf({ command, description, output }, forged), command, link: ref ? linkOf(ref) : null, ref };
 }
 
 function worktreeAction(runs, { command, describe, output }, base) {
@@ -188,7 +199,7 @@ function worktreeAction(runs, { command, describe, output }, base) {
 function bashEffects(input, result, base, ctx) {
   const command = String(input.command ?? '');
   const runs = executedPart(command);
-  const about = { command, describe: input.description ?? command.split('\n')[0], output: textOf(result?.content) };
+  const about = { command, description: input.description, describe: input.description ?? command.split('\n')[0], output: textOf(result?.content) };
   const forged = forgeCommandOf(runs, command);
   const found = [];
   let hasMr = false;

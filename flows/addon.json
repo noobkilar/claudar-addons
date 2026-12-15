@@ -1,0 +1,13 @@
+{
+  "id": "flows",
+  "apiVersion": 1,
+  "name": "Flows",
+  "version": "1.0.0",
+  "description": "Durée, coût et erreurs de chaque skill sur la période, avec chaque run en détail.",
+  "scope": "global",
+  "icon": "M3 17l6-6 4 4 8-8M15 7h6v6",
+  "web": "web.js",
+  "server": "server.mjs",
+  "needs": [],
+  "i18n": "web/i18n.en.json"
+}

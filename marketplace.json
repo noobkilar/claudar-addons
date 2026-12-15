@@ -32,6 +32,13 @@
       "description": "Durée, coût et erreurs de chaque skill sur la période, avec chaque run en détail.",
       "path": "flows",
       "scope": "global"
+    },
+    {
+      "id": "automations",
+      "name": "Automatismes",
+      "description": "Lancer une action quand une session finit, bloque ou répond quelque chose.",
+      "path": "automations",
+      "scope": "global"
     }
   ]
 }

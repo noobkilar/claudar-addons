@@ -18,6 +18,13 @@
       "name": "Chatmode",
       "description": "La conversation vocale avec tes sessions herdr : le bouton du micro dans la barre du haut.",
       "path": "chatmode"
+    },
+    {
+      "id": "usage",
+      "name": "Usage",
+      "description": "ccusage : coût du jour, du bloc de 5 h, de la semaine et du mois, toutes sessions, et les worktrees avec ce que Claude a coûté sur chacun.",
+      "path": "usage",
+      "scope": "global"
     }
   ]
 }

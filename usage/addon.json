@@ -1,0 +1,13 @@
+{
+  "id": "usage",
+  "apiVersion": 1,
+  "name": "Usage",
+  "version": "1.0.0",
+  "description": "ccusage : coût du jour, du bloc de 5 h, de la semaine et du mois, toutes sessions, et les worktrees avec ce que Claude a coûté sur chacun.",
+  "scope": "global",
+  "icon": "M12 2v20M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6",
+  "web": "web.js",
+  "server": "server.mjs",
+  "needs": ["ccusage"],
+  "i18n": "web/i18n.en.json"
+}

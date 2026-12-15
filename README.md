@@ -16,6 +16,7 @@ An addon is not sandboxed: it runs with the rights of the person who installs it
 |---|---|
 | [`chatmode`](chatmode) | the voice conversation with your herdr sessions: a mic button in the top bar with its panel (mute, speed, answers, last exchanges). Needs the `chatmode` program running; its three folders are settings. Uses the page header slot `topControl` |
 | [`effects`](effects) | what the session did outside itself, one card each: drafts (Jira, Slack, mail), tickets, pull and merge requests, worktrees, what changed on the machine, with the rules that let a session do it alone. Reads the forges and Jira through Claudar's own helpers; ships its English dictionary (`web/i18n.en.json`) |
+| [`usage`](usage) | ccusage's figures for all sessions (the day, the 5 h block, the week, the month, cost per day) and the worktrees and slots with what Claude cost on each, at API prices. Reads ccusage and the worktrees through Claudar; ships its English dictionary |
 | [`storybook`](storybook) | a card for each story the session wrote, whose component it wrote, or that it named (`story:<id>`); a click opens the running Storybook on it. It reads `index.json` of a Storybook on this machine (`addons.storybook.url` in the profile, default `http://localhost:6006`) and gives the sessions a rule and a `storybook` skill |
 
 `node --test` at the root runs the addons' tests. The effects tests load Claudar's own modules from a checkout: `CLAUDAR_DIR` (default `../claudar`).

@@ -53,6 +53,13 @@
       "description": "Les appels d’API de la session (claudar-api) et les tiens : la réponse lisible, la requête, la doc OpenAPI de l’endpoint ; « Modifier et rejouer » renvoie un appel.",
       "path": "api",
       "scope": "session"
+    },
+    {
+      "id": "browser",
+      "name": "Navigateur",
+      "description": "Les pages que la session te montre (claudar-open) : la plus récente en haut, la page choisie dans un cadre, avec son adresse et « Ouvrir dans Chrome ».",
+      "path": "browser",
+      "scope": "session"
     }
   ]
 }

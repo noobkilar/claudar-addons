@@ -46,3 +46,21 @@ test('the panel draws one window of cards while its lead line counts every actio
   assert.match(textOf(find(drawn, (n) => /fx-lead/.test(n.attrs.class ?? ''))[0]), /^120 actions/);
   assert.equal(find(drawn, (n) => n.tag === 'div' && n.className === 'ui-window').length, 2);
 });
+
+globalThis.DOMParser = class { parseFromString(text) { return { body: { textContent: text } }; } };
+
+test('a card holds a type, a title, a status and a category, whatever the kind', async () => {
+  const kinds = ['gmail_draft', 'slack_message', 'jira', 'jira_draft', 'ticket_draft', 'mr', 'artifact', 'other', 'worktree', 'machine', 'outside', 'project', 'session', 'unknown'];
+  actions.splice(0, actions.length, ...kinds.map((kind, i) => ({ id: `k${i}`, at: '2026-12-01T10:00:00Z', kind, verb: 'lancé', group: 'machine', category: 'Poste', object: `o:${i}`, title: `Titre ${i}`, text: 'corps du message', to: 'quelqu’un', folder: '/tmp/x', why: 'parce que', output: 'sortie', command: 'ls', ref: { key: 'ABC-1' }, isDanger: i === 0, scopes: [{ label: 'Seulement ceci', match: 'x' }] })));
+  effectsAddon();
+  await new Promise((resolve) => setImmediate(resolve));
+  const cards = find(effectsAddon(), (n) => n.tag === 'article');
+  assert.equal(cards.length, kinds.length);
+  for (const c of cards) {
+    const head = find(c, (n) => /fx-head/.test(n.attrs.class ?? ''))[0];
+    assert.equal(head.children.length, 4, c.attrs['data-effect']);
+    assert.deepEqual(find(c, (n) => /fx-(excerpt|detail|where|to|foot|why|head-acts)\b/.test(n.attrs.class ?? '')), [], c.attrs['data-effect']);
+    assert.equal(find(c, (n) => n.tag === 'button').length, 0, c.attrs['data-effect']);
+  }
+  assert.match(textOf(cards[0]), /irréversible/);
+});

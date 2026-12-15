@@ -93,6 +93,7 @@ document.addEventListener('visibilitychange', () => {
 });
 const EFFECT_KIND_LABEL = { jira_draft: 'Jira', slack_local: 'Slack', gmail_local: 'Gmail', slack_draft: 'Slack', slack_message: 'Slack', gmail_draft: 'Gmail', gmail_sent: 'Gmail', jira: 'Jira', artifact: 'Artefact', worktree: 'Worktree', machine: 'Poste', other: 'Autre', session: 'Session', outside: 'Fichier', project: 'Projet', unknown: 'Commande' };
 const EFFECT_STATE_LABEL = { pending: 'en cours', failed: 'échec' };
+const STATUS_LABEL = { ...EFFECT_STATE_LABEL, done: 'fait' };
 const DRAFT_REFUSALS = { unchanged: 'le texte n’a pas changé', empty: 'le texte est vide', not_live: 'la session n’est pas ouverte dans herdr', unknown_effect: 'ce brouillon n’est plus dans le transcript', draft_gone: 'le fichier du brouillon n’existe plus', no_title: 'le titre manque (première ligne « # Titre »)' };
 const EFFECT_MR_STATE = { opened: 'ouverte', merged: 'fusionnée', closed: 'fermée', locked: 'verrouillée' };
 
@@ -193,8 +194,12 @@ export function watchEffects() {
   }, 2_000);
 }
 
-const when = (iso) => el('time', { datetime: iso ?? '' }, iso ? relativeTime(iso) : '');
 const stateChip = (state) => (EFFECT_STATE_LABEL[state] ? ui.chip(EFFECT_STATE_LABEL[state], { tone: state === 'failed' ? 'danger' : 'neutral', class: `fx-${state}` }) : '');
+// The card's status: where the action stands, plus the mark of one that cannot be taken back.
+const statusOf = (e) => (e.isCancelled ? 'mis de côté' : STATUS_LABEL[e.state] ?? STATUS_LABEL.done);
+const statusChip = (e) => el('span', { class: 'fx-status' },
+  ui.chip(statusOf(e), { tone: e.state === 'failed' ? 'danger' : 'neutral', class: `fx-${e.state ?? 'done'}` }),
+  e.isDanger ? ui.chip('irréversible', { tone: 'danger', class: 'fx-danger' }) : '');
 const fxOpenUrl = (url) => window.open(url, '_blank', 'noopener');
 const fxLinkButton = (label, url, isPrimary = false) => (url ? ui.button(label, { tone: isPrimary ? 'primary' : 'plain', 'data-url': url, onclick: () => fxOpenUrl(url) }) : '');
 const fxCopyButton = (label, text) => ui.button(label, { onclick: async () => { try { await navigator.clipboard.writeText(text); toast('Copié.'); } catch { toast('Copie refusée par le navigateur.'); } } });
@@ -380,7 +385,7 @@ function openPreview(e, viewId) {
   const body = readerShell({
     glyph: READER_GLYPH[e.kind] ?? '•',
     title: cardTitle(e) || kindLabelOf(e),
-    chips: [`${kindLabelOf(e) ?? e.kind} · ${e.verb ?? ''}`, e.category],
+    chips: [`${kindLabelOf(e) ?? e.kind} · ${e.verb ?? ''}`, e.category, statusOf(e), e.isDanger ? 'irréversible' : null].filter(Boolean),
     onClose: () => paintEffects(viewId),
     isFit: true,
   });
@@ -406,11 +411,11 @@ function openPreview(e, viewId) {
       edit.setAttribute('aria-pressed', String(isEditing));
       if (isEditing) area.focus();
     } });
-    body.replaceChildren(el('div', { class: 'reader-grid fx-reader' }, message.node, area, el('footer', { class: 'fx-preview-foot' }, edit, bar)));
+    body.replaceChildren(el('div', { class: 'fx-preview' }, el('div', { class: 'reader-grid fx-reader' }, message.node, area, el('footer', { class: 'fx-preview-foot' }, edit, bar)), previewDetails(e, viewId), previewRules(e, viewId, close)));
     return;
   }
   const shown = e.text ? e : withEarlierText(e, viewId);
-  body.replaceChildren(el('div', { class: 'fx-preview' }, dialogRules(e, viewId, close), previewContent(shown, shown.text ?? ''), previewFacts(e, viewId), bar ? el('footer', { class: 'fx-preview-foot' }, bar) : ''));
+  body.replaceChildren(el('div', { class: 'fx-preview' }, previewBlock(shown), previewDetails(e, viewId), previewRules(e, viewId, close), bar ? el('footer', { class: 'fx-preview-foot' }, bar) : ''));
 }
 
 // A deleted draft carries no text: the preview shows what its last write said.
@@ -418,6 +423,11 @@ function withEarlierText(e, viewId) {
   const earlier = (effectsViewOf(viewId).list ?? []).find((a) => a.object === e.object && a.text);
   return earlier ? { ...e, text: earlier.text, ref: earlier.ref ?? e.ref } : e;
 }
+
+const previewBlock = (e) => {
+  const content = previewContent(e, e.text ?? '');
+  return content ? previewSection('Contenu', content) : '';
+};
 
 // What the action carried, as it reads: a message on its sheet, a comment in paragraphs, a command as code.
 function previewContent(e, text) {
@@ -441,16 +451,30 @@ function paragraphsOf(text, isHtml) {
   return lines.map((l) => l.trim()).filter(Boolean);
 }
 
+const previewSection = (title, ...children) => el('section', { class: 'fx-section' }, el('h4', {}, title), ...children);
+
+// Every fact about the action, as a list: what it is, where it stands, whom it is for, why, where, when.
 function previewFacts(e, viewId) {
   const live = liveBlock(e, viewId);
   const rows = [
+    ['Type', kindLabelOf(e) ?? e.kind],
+    ['Catégorie', e.category],
+    ['Action', e.verb],
+    ['Statut', statusOf(e)],
+    e.isDanger ? ['Attention', 'Ne se reprend pas'] : null,
+    e.isCancelled ? ['Note', 'Mis de côté dans Claudar ; le brouillon reste dans Slack'] : null,
     e.to ? ['Pour', e.to] : null,
     e.why ? ['Pourquoi', localized(el('span', {}, e.why), e.why)] : null,
     e.folder ? ['Dossier', e.folder] : null,
     e.at ? ['Quand', `${new Date(e.at).toLocaleString(uiLocale(), { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })} · ${relativeTime(e.at)}`] : null,
     live ? ['Maintenant', live] : null,
-  ].filter(Boolean);
-  return rows.length ? el('dl', { class: 'fx-facts' }, ...rows.flatMap(([label, value]) => [el('dt', {}, label), el('dd', {}, value)])) : '';
+  ].filter((row) => row?.[1]);
+  return el('dl', { class: 'fx-facts' }, ...rows.flatMap(([label, value]) => [el('dt', {}, label), el('dd', {}, value)]));
+}
+const previewDetails = (e, viewId) => previewSection('Détails', previewFacts(e, viewId));
+function previewRules(e, viewId, close) {
+  const rules = dialogRules(e, viewId, close);
+  return rules ? previewSection('Règles', rules) : '';
 }
 
 // Jira returns summaries with their HTML entities escaped.
@@ -465,32 +489,13 @@ function cardTitle(e) {
   return e.title || (e.to ? `À ${e.to}` : '');
 }
 
-const plainLines = (text, isHtml) => String(text ?? '').replace(isHtml ? /<[^>]+>/g : /$^/, ' ').split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 2).join('\n');
-
-// A ticket's excerpt starts under its title, which the card already shows, and reads without Markdown marks.
-function excerptSourceOf(e) {
-  if (e.kind !== 'ticket_draft') return e.text;
-  const body = e.ref?.isNew ? e.text.replace(/^\s*#[ \t]+.+\n/, '') : e.text;
-  return body.replace(/^#+[ \t]+|\*\*|`/gm, '');
-}
-
-// The header, the same in both views: type and verb, the gestures, outside, category. The card itself opens the preview.
-function cardHead(e, viewId, { verb = e.verb, title }) {
-  const outside = outsideLinkOf(e);
-  const gestures = isLatestDraft(e, viewId) && e.state !== 'failed' ? draftButtons(e, viewId) : [];
-  const rules = ruleGestures(e, viewId);
-  return [el('div', { class: 'fx-head' },
-    el('span', { class: 'fx-kind' }, `${kindLabelOf(e) ?? e.kind} · ${verb ?? ''}`),
-    title,
-    stateChip(e.state),
-    el('span', { class: 'fx-head-acts' },
-      ...gestures,
-      e.isDanger ? el('span', { class: 'fx-danger', title: 'Ne se reprend pas' }, '⚠') : '',
-      ...rules.buttons,
-      outside ? fxIconText('↗', `Ouvrir dans ${outsideNameOf(e) ?? 'son application'}`, () => fxOpenUrl(outside)) : ''),
-    el('span', { class: 'fx-cat' }, e.category ?? '')), rules.panel];
-}
-const fxIconText = (glyph, label, onclick) => ui.iconButton(glyph, { label, class: 'fx-draft-act', onclick: (ev) => { ev.stopPropagation(); onclick(); } });
+// The header, the same in both views and all a card shows: type and action, title, status, category.
+// The gestures, the outside link and every other detail are in the preview the card opens.
+const cardHead = (e, { verb = e.verb, title }) => [el('div', { class: 'fx-head' },
+  el('span', { class: 'fx-kind' }, `${kindLabelOf(e) ?? e.kind} · ${verb ?? ''}`),
+  title,
+  statusChip(e),
+  el('span', { class: 'fx-cat' }, e.category ?? ''))];
 
 function cardTitleNode(e) {
   const title = el('span', { class: `fx-title${e.kind === 'machine' ? ' is-summary' : ''}` }, cardTitle(e));
@@ -522,8 +527,11 @@ function groupSelect(current) {
 async function changeRules(viewId, request) {
   const res = await request;
   if (!res.ok) { toast(`Règle refusée : ${res.data?.message ?? res.data?.code ?? res.status}`); return false; }
-  for (const view of effectViews.values()) view.at = 0;
-  loadEffects(viewId);
+  // A setting or a rule holds for every session: each view already read is read again now, not when next shown.
+  for (const [id, view] of effectViews) {
+    view.at = 0;
+    if (id === viewId || view.list) loadEffects(id);
+  }
   return true;
 }
 
@@ -668,26 +676,9 @@ function localized(node, text) {
   return node;
 }
 
-// Why it was done, what was run or written, where, and what came back.
-function detailNodes(e) {
-  const title = cardTitle(e);
-  // The part of the command this card is about; the preview shows the whole of it.
-  const what = e.action && e.command ? e.action : e.command ?? (e.text ? null : e.detail);
-  return [
-    e.why && e.why !== title ? localized(el('p', { class: 'fx-why' }, e.why), e.why) : '',
-    what && what !== title ? el('pre', { class: 'fx-detail' }, what) : '',
-    e.folder ? el('div', { class: 'fx-where' }, `Dans ${e.folder}`) : '',
-    e.output ? el('pre', { class: `fx-detail fx-out${e.state === 'failed' ? ' is-failed' : ''}` }, e.output) : '',
-  ];
-}
-
 // One action as it was at that moment: no history, no count, no message frame.
 function card(e, viewId, { isNew = false } = {}) {
-  const body = [];
-  if (e.to && e.title) body.push(el('div', { class: 'fx-to' }, `À ${e.to}`));
-  if (isDraftKind(e.kind) && e.text) body.push(el('p', { class: 'fx-excerpt' }, plainLines(excerptSourceOf(e), e.ref?.isHtml)));
-  if (e.isCancelled) body.push(el('div', { class: 'fx-to' }, 'Mis de côté dans Claudar ; le brouillon reste dans Slack'));
-  const node = ui.card([...cardHead(e, viewId, { title: cardTitleNode(e) }), isNew ? el('span', { class: 'fx-new', role: 'img', 'aria-label': 'nouveau' }) : '', ...body, ...detailNodes(e), el('div', { class: 'fx-foot' }, when(e.at))], { tag: 'article', class: `fx-card fx-c-${e.kind} fx-k-${e.kind} fx-clickable${isNew ? ' is-new' : ''}`, title: 'Clic pour l’aperçu',
+  const node = ui.card([...cardHead(e, { title: cardTitleNode(e) }), isNew ? el('span', { class: 'fx-new', role: 'img', 'aria-label': 'nouveau' }) : ''], { tag: 'article', class: `fx-card fx-c-${e.kind} fx-k-${e.kind} fx-clickable${isNew ? ' is-new' : ''}`, title: 'Clic pour tous les détails',
     onclick: (ev) => { if (!ev.target.closest('button, a, textarea, input, select')) openPreview(e, viewId); },
     'data-group': e.group, 'data-effect': e.id,
     'data-view': isNew ? viewId : null,
@@ -704,7 +695,7 @@ function objectCard(o, actions, viewId, { isNew = false } = {}) {
   const entries = el('ul', { class: 'fx-entries' }, ...ui.pager([...o.entries].reverse(), { key: pagerKeyOf(viewId, `entries:${o.object}`), render: (x) => el('li', { class: x.isObserved ? 'is-observed' : '' },
     el('time', { datetime: x.at }, new Date(x.at).toLocaleString(uiLocale(), { weekday: 'short', hour: '2-digit', minute: '2-digit' })),
     el('span', {}, x.verb, x.isObserved ? ' (observé)' : ''), stateChip(x.state)) }));
-  const node = ui.card([...cardHead({ ...latest, category: o.category }, viewId, { verb, title: latest.why && cardTitle(latest) === latest.why ? localized(el('span', { class: 'fx-title' }, latest.why), latest.why) : el('span', { class: 'fx-title' }, cardTitle(latest) || o.title || '') }), ...detailNodes(latest), entries], { tag: 'article', class: `fx-card fx-c-${latest.kind ?? first?.kind} fx-k-${latest.kind ?? first?.kind} fx-clickable${isNew ? ' is-new' : ''}`, title: 'Clic pour l’aperçu',
+  const node = ui.card([...cardHead({ ...latest, category: o.category }, { verb, title: latest.why && cardTitle(latest) === latest.why ? localized(el('span', { class: 'fx-title' }, latest.why), latest.why) : el('span', { class: 'fx-title' }, cardTitle(latest) || o.title || '') }), entries], { tag: 'article', class: `fx-card fx-c-${latest.kind ?? first?.kind} fx-k-${latest.kind ?? first?.kind} fx-clickable${isNew ? ' is-new' : ''}`, title: 'Clic pour tous les détails',
     onclick: (ev) => { if (!ev.target.closest('button, a, textarea, input, select')) openPreview(latest, viewId); },
     'data-view': isNew ? viewId : null, 'data-fx-id': isNew ? latest.id : null, 'data-group': latest.group, 'data-effect': latest.id });
   return watchSeen(node, isNew);

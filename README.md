@@ -1,6 +1,6 @@
-# Claudar addons
+# Claudar Official
 
-The default catalog of Claudar's marketplace (Settings, "Marketplace").
+The official catalog of Claudar's marketplace (Settings, "Marketplace"): built into Claudar, and the only catalog that bears this name. Claudar carries no addon of its own to choose from: what you add comes from here or from a catalog you add yourself.
 
 A catalog is a git repository with a `marketplace.json` at its root. Each entry has an `id`, a `name`,
 a `description`, and either `path` (a folder of the catalog repository) or `source` (the https or ssh
@@ -14,6 +14,8 @@ An addon is not sandboxed: it runs with the rights of the person who installs it
 
 | Addon | What it does |
 |---|---|
+| [`effects`](effects) | what the session did outside itself, one card each: drafts (Jira, Slack, mail), tickets, pull and merge requests, worktrees, what changed on the machine, with the rules that let a session do it alone. Reads the forges and Jira through Claudar's own helpers; ships its English dictionary (`web/i18n.en.json`) |
+| [`hello`](hello) | counts the prompts of the selected session: the smallest addon, to start your own from |
 | [`storybook`](storybook) | a card for each story the session wrote, whose component it wrote, or that it named (`story:<id>`); a click opens the running Storybook on it. It reads `index.json` of a Storybook on this machine (`addons.storybook.url` in the profile, default `http://localhost:6006`) and gives the sessions a rule and a `storybook` skill |
 
-`node --test` at the root runs the addons' tests.
+`node --test` at the root runs the addons' tests. The effects tests load Claudar's own modules from a checkout: `CLAUDAR_DIR` (default `../claudar`).

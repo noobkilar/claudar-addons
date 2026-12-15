@@ -1,0 +1,143 @@
+import { watch, readFileSync, writeFileSync, appendFileSync, existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { localDraftEffect, objectOf, draftDeletionsOf, expandHome } from './effects.mjs';
+import { groupOf, groupTitleOf } from './groups.mjs';
+
+// What happened to every claudar draft file, whoever wrote or removed it: the Write tool, a shell
+// heredoc, `rm`, or Claudar's own « Mettre à jour » and bin. The transcript only sees the first.
+
+const DRAFT_PATH = /\/claudar\/drafts\/(slack|gmail|jira|github|clickup)\/[^/\s'"]+\.md$/;
+const KIND_BY_DIR = { slack: 'slack_local', gmail: 'gmail_local', jira: 'jira_draft', github: 'ticket_draft', clickup: 'ticket_draft' };
+const NEAR_MS = 10_000;
+const KEEP_MS = 30 * 86_400_000;
+
+const dirOfPath = (path) => DRAFT_PATH.exec(path)?.[1] ?? null;
+const kindOfPath = (path) => KIND_BY_DIR[dirOfPath(path)] ?? null;
+const near = (a, b) => Math.abs(Date.parse(a) - Date.parse(b)) <= NEAR_MS;
+
+// `cat > <draft> <<'EOF' … EOF` writes the body; `rm [-f] <draft>` deletes it.
+export function draftWritesInBash(command) {
+  const out = [];
+  const text = String(command ?? '');
+  const heredoc = /(?:^|[\s;&|(])(?:cat|tee)?\s*>\s*(['"]?)(\S+?)\1\s*<<-?\s*(['"]?)(\w+)\3[^\n]*\n([\s\S]*?)\n\4(?=\s|$)/g;
+  for (const m of text.matchAll(heredoc)) {
+    const path = expandHome(m[2]);
+    if (DRAFT_PATH.test(path)) out.push({ path, event: 'written', content: `${m[5]}\n` });
+  }
+  for (const d of draftDeletionsOf(text)) out.push({ path: d.file, event: 'deleted' });
+  return out;
+}
+
+function mentionsOf(lines) {
+  const out = [];
+  for (const line of lines) {
+    if (line.type !== 'assistant' || !Array.isArray(line.message?.content)) continue;
+    for (const c of line.message.content) {
+      if (c?.type !== 'tool_use') continue;
+      const at = line.timestamp ?? null;
+      if (c.name === 'Write' && DRAFT_PATH.test(c.input?.file_path ?? '')) out.push({ path: c.input.file_path, event: 'written', at, via: 'write' });
+      if (c.name === 'Bash') for (const m of draftWritesInBash(c.input?.command)) out.push({ ...m, at, via: 'bash' });
+    }
+  }
+  return out;
+}
+
+function actionOf({ id, at, path, event, content }) {
+  const base = { id, at, state: 'done' };
+  const action = event === 'deleted' ? null : localDraftEffect(path, content ?? '', base);
+  if (action) return action;
+  const kind = kindOfPath(path);
+  return { ...base, kind, title: null, text: '', link: null, ref: { file: path, ...(kind === 'ticket_draft' && { tracker: dirOfPath(path) }) } };
+}
+
+export function createDraftTrace({ dir, journal, now = () => new Date() }) {
+  let watcher = null;
+  // The last event per file, shared by record() and the watcher: Claudar's own write is journalled
+  // once, with its session, and the watcher then sees nothing new.
+  const last = new Map();
+  const entries = () => {
+    if (!existsSync(journal)) return [];
+    return readFileSync(journal, 'utf8').split('\n').filter(Boolean).flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } });
+  };
+  const record = ({ path, event, content, sessionId }) => {
+    const entry = { at: now().toISOString(), path, event, ...(event !== 'deleted' ? { content } : {}), ...(sessionId ? { sessionId } : {}) };
+    appendFileSync(journal, `${JSON.stringify(entry)}\n`);
+    last.set(path, entry);
+    return entry;
+  };
+
+  // The journal's events and the Bash backfill, as actions of the sessions given, minus what the
+  // transcript itself already turned into an action (a Write, a Bash `rm`).
+  const eventsFor = (lines, sessionIds) => {
+    const mentions = mentionsOf(lines);
+    const journalled = entries();
+    const found = [];
+    journalled.forEach((entry, i) => {
+      const mention = mentions.find((m) => m.path === entry.path && m.event === (entry.event === 'deleted' ? 'deleted' : 'written') && near(m.at, entry.at));
+      const isOwned = sessionIds.includes(entry.sessionId) || Boolean(mention);
+      if (!isOwned || mention?.via === 'write' || (mention && entry.event === 'deleted')) return;
+      found.push({ id: `trace:${i}:${entry.path}`, ...entry });
+    });
+    mentions.forEach((m, i) => {
+      if (m.via !== 'bash' || m.event !== 'written' || journalled.some((e) => e.path === m.path && near(e.at, m.at))) return;
+      found.push({ id: `backfill:${i}:${m.path}`, at: m.at, path: m.path, event: 'written', content: m.content });
+    });
+    found.sort((a, b) => String(a.at).localeCompare(String(b.at)));
+    return found.map((f) => {
+      const action = actionOf(f);
+      const wasWritten = mentions.some((m) => m.path === f.path && m.event === 'written' && String(m.at) < String(f.at) && !near(m.at, f.at))
+        || found.some((g) => g !== f && g.path === f.path && g.event !== 'deleted' && String(g.at) < String(f.at));
+      action.verb = f.event === 'deleted' ? 'supprimé' : wasWritten ? 'réécrit' : 'brouillon';
+      action.object = objectOf(action);
+      action.group = groupOf(action);
+      action.category = groupTitleOf(action.group);
+      return action;
+    });
+  };
+
+  // A draft's entries go 30 days after its last event, when that event deleted it.
+  const prune = () => {
+    const all = entries();
+    const last = new Map();
+    for (const e of all) last.set(e.path, e);
+    const isSpent = (path) => last.get(path).event === 'deleted' && now() - Date.parse(last.get(path).at) > KEEP_MS;
+    const kept = all.filter((e) => !isSpent(e.path));
+    if (kept.length !== all.length) writeFileSync(journal, kept.map((e) => `${JSON.stringify(e)}\n`).join(''));
+  };
+
+  // The watcher is a convenience: when it cannot run (no drafts/ yet, inotify exhausted) or dies, the
+  // Bash backfill still sees the drafts, and it tries again a minute later.
+  const RETRY_MS = 60_000;
+  let retry = null;
+  const start = () => {
+    for (const e of entries()) last.set(e.path, e);
+    const timers = new Map();
+    const again = (err) => {
+      process.emitWarning(`claudar drafts watcher stopped (${err.message}); retrying in a minute`);
+      watcher?.close();
+      watcher = null;
+      retry = setTimeout(start, RETRY_MS);
+      retry.unref?.();
+    };
+    try {
+      watcher = watch(dir, { recursive: true }, (_type, name) => {
+      const path = join(dir, String(name ?? ''));
+      if (!DRAFT_PATH.test(path)) return;
+      clearTimeout(timers.get(path));
+      timers.set(path, setTimeout(() => {
+        timers.delete(path);
+        const prev = last.get(path);
+        const isKnown = prev && prev.event !== 'deleted';
+        if (!existsSync(path)) { if (isKnown) record({ path, event: 'deleted' }); return; }
+        const content = readFileSync(path, 'utf8');
+        if (isKnown && prev.content === content) return;
+        record({ path, event: isKnown ? 'written' : 'created', content });
+      }, 40));
+      });
+      watcher.on('error', again);
+    } catch (err) { again(err); }
+  };
+  const stop = () => { clearTimeout(retry); retry = null; watcher?.close(); watcher = null; };
+
+  return { start, stop, record, eventsFor, prune, entries };
+}

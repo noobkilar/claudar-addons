@@ -39,6 +39,13 @@
       "description": "Lancer une action quand une session finit, bloque ou répond quelque chose.",
       "path": "automations",
       "scope": "global"
+    },
+    {
+      "id": "plan",
+      "name": "Plan",
+      "description": "Le plan ou la spec que la session suit, en direct : ses tâches, le registre d’exécution, les tickets et leur statut, et la liste de tâches de Claude.",
+      "path": "plan",
+      "scope": "session"
     }
   ]
 }

@@ -261,6 +261,21 @@ test('a send order is given once, until the draft changes', async (t) => {
   assert.equal(sent.length, 2);
 });
 
+test('a send from a card older than the file is refused, and the next read shows the new text', async () => {
+  const { file, given } = draftOnDisk('slack', draftText);
+  const sent = [];
+  const made = activateAndStop({ ...given, rows: () => [{ sessionId: 's1', pane: 'p' }], send: async (_id, text) => { sent.push(text); return {}; } });
+  const { actions: [old] } = await actionsOf(made, 's1');
+  writeFileSync(file, draftText.replace('hello', 'goodbye'));
+  const answer = await send(made, 's1', old);
+  assert.deepEqual([answer.status, answer.json.code, sent], [409, 'not_latest', []]);
+  const { actions, latestDraftIds } = await actionsOf(made, 's1');
+  const latest = actions.find((a) => a.id === latestDraftIds[0]);
+  assert.equal(latest.text, 'goodbye\n');
+  await send(made, 's1', latest);
+  assert.match(sent[0], /goodbye/);
+});
+
 test('a send the host refuses can be clicked again', async (t) => {
   const dir = root();
   const file = join(dir, 'claudar/drafts/slack/C0123456789-x.md');

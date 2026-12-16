@@ -10,6 +10,11 @@ const of = (name, input) => effectsOf([{ type: 'assistant', cwd: '/r/w', timesta
 const bash = (command) => of('Bash', { command });
 
 const ROWS = {
+  'seen/drafts': [
+    ['Write', { file_path: `${homedir()}/.local/state/claudar/drafts/slack/x.md`, content: '---\nto: #team\nchannel: C0123456789\n---\nhello\n' }],
+    ['mcp__claude_ai_Slack__slack_send_message_draft', { channel_id: 'C1', message: 'x' }],
+    ['mcp__claude_ai_Gmail__create_draft', { to: ['a@example.com'], subject: 's', body: 'x' }],
+  ],
   'seen/messages': [['mcp__claude_ai_Slack__slack_send_message', { channel_id: 'C1', message: 'x' }]],
   'seen/tickets': [['mcp__claude_ai_Atlassian_MCP__createJiraIssue', { summary: 's', issueKey: 'ABC-1' }], 'gh issue create --title x'],
   'seen/code': ['git push', 'gh pr create --fill', 'gh pr merge 1 --merge'],

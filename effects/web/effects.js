@@ -94,7 +94,7 @@ document.addEventListener('visibilitychange', () => {
 const EFFECT_KIND_LABEL = { jira_draft: 'Jira', slack_local: 'Slack', gmail_local: 'Gmail', slack_draft: 'Slack', slack_message: 'Slack', gmail_draft: 'Gmail', gmail_sent: 'Gmail', jira: 'Jira', artifact: 'Artefact', worktree: 'Worktree', machine: 'Poste', other: 'Autre', session: 'Session', outside: 'Fichier', project: 'Projet', unknown: 'Commande' };
 const EFFECT_STATE_LABEL = { pending: 'en cours', failed: 'échec' };
 const STATUS_LABEL = { ...EFFECT_STATE_LABEL, done: 'fait' };
-const DRAFT_REFUSALS = { unchanged: 'le texte n’a pas changé', empty: 'le texte est vide', not_live: 'la session n’est pas ouverte dans herdr', already_sending: 'l’envoi est déjà demandé à la session', unsure_session: 'la session qui a écrit ce brouillon n’est pas certaine', unknown_effect: 'ce brouillon n’est plus dans le transcript', draft_gone: 'le fichier du brouillon n’existe plus', no_title: 'le titre manque (première ligne « # Titre »)' };
+const DRAFT_REFUSALS = { unchanged: 'le texte n’a pas changé', empty: 'le texte est vide', not_live: 'la session n’est pas ouverte dans herdr', already_sending: 'l’envoi est déjà demandé à la session', not_latest: 'le brouillon a changé depuis, relis la nouvelle version', unsure_session: 'la session qui a écrit ce brouillon n’est pas certaine', unknown_effect: 'ce brouillon n’est plus dans le transcript', draft_gone: 'le fichier du brouillon n’existe plus', no_title: 'le titre manque (première ligne « # Titre »)' };
 const EFFECT_MR_STATE = { opened: 'ouverte', merged: 'fusionnée', closed: 'fermée', locked: 'verrouillée' };
 
 export const isEditingEffects = (node) => node.contains(document.activeElement) && document.activeElement.matches('textarea, input:not([type=checkbox]):not([type=radio])');
@@ -275,8 +275,8 @@ export function draftButtons(e, viewId, { onDone } = {}) {
     onDone?.();
     if (res.data?.isCancelled) { toast(e.kind === 'slack_draft' ? 'Annulé : le brouillon reste dans Slack, supprime-le là-bas si tu veux.' : 'Brouillon effacé.'); loadEffects(viewId); return; }
     if (res.data?.isLocal) { toast('Brouillon mis à jour.'); loadEffects(viewId); return; }
-    if (res.data?.reason === 'terminal_draft') { toast('Envoyé à la session : il partira quand le brouillon du terminal sera envoyé ou effacé.'); return; }
-    toast(res.data?.held ? 'Envoyé à la session : il partira à la fin de son tour.' : 'Envoyé à la session.');
+    if (res.data?.reason === 'terminal_draft') { toast('Demande transmise à la session : le message partira quand le brouillon du terminal sera envoyé ou effacé.'); return; }
+    toast(res.data?.held ? 'Demande transmise à la session : le message partira à la fin de son tour.' : 'Demande transmise à la session : elle envoie le message.');
   };
   const sendThenReload = async () => { await send('send')(); loadEffects(viewId); };
   if (isConnectorDraft(e)) return [cancelButton(e, send('cancel'))];

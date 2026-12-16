@@ -2,7 +2,7 @@
   "id": "effects",
   "apiVersion": 1,
   "name": "Effets",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "description": "Ce que la session a fait hors d’elle-même : brouillons, tickets Jira, PR et MR, worktrees, poste.",
   "scope": "session",
   "icon": "M22 2 11 13M22 2l-7 20-4-9-9-4z",

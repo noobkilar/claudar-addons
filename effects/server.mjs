@@ -92,8 +92,13 @@ export function activate(claudar) {
     if (agentId && !agents.some((a) => a.id === agentId)) return { error: { status: 404, json: { code: 'unknown_subagent' } } };
     const paths = agentId ? agents.filter((a) => a.id === agentId).map((a) => a.path) : [session.path, ...(withAgents ? agents.map((a) => a.path) : [])];
     const lines = paths.flatMap((p) => new core.Tail(p).read()).sort((a, b) => String(a.timestamp ?? '').localeCompare(String(b.timestamp ?? '')));
-    const actions = settleActions([...effectsOf(lines, { knownNames: slackNames }), ...draftTrace.eventsFor(lines, agentId ? [] : [String(sessionId)])]
+    const readActions = () => settleActions([...effectsOf(lines, { knownNames: slackNames }), ...draftTrace.eventsFor(lines, agentId ? [] : [String(sessionId)])]
       .sort((a, b) => String(a.at ?? '').localeCompare(String(b.at ?? ''))));
+    let actions = readActions();
+    if (!agentId) {
+      const openIds = latestDraftIdsOf(actions);
+      if (draftTrace.catchUp(actions.filter((a) => LOCAL_DRAFTS[a.kind] && openIds.includes(a.id)), String(sessionId))) actions = readActions();
+    }
     nameSlack(actions, slackNames.get);
     return { actions, lines };
   }

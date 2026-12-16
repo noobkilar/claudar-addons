@@ -4,7 +4,7 @@ import { GROUP_IDS, groupTitleOf } from '../web/groups.js';
 export { GROUP_IDS, groupTitleOf };
 
 const BY_KIND = {
-  gmail_local: 'seen/messages', gmail_draft: 'seen/messages', gmail_sent: 'seen/messages', slack_local: 'seen/messages', slack_draft: 'seen/messages', slack_message: 'seen/messages',
+  gmail_local: 'seen/drafts', gmail_draft: 'seen/drafts', gmail_sent: 'seen/messages', slack_local: 'seen/drafts', slack_draft: 'seen/drafts', slack_message: 'seen/messages',
   jira: 'seen/tickets', jira_draft: 'seen/tickets', ticket_draft: 'seen/tickets', artifact: 'seen/published', other: 'seen/published', worktree: 'project/worktrees',
 };
 const INSTALLERS = new Set(['npm', 'pnpm', 'yarn', 'bun', 'pip', 'pip3', 'pipx', 'apt', 'apt-get', 'brew', 'dnf', 'snap', 'gem', 'uv', 'cargo']);

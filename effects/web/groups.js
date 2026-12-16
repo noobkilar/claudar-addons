@@ -3,7 +3,7 @@
 const top = (key, title, groups) => ({ key, title, groups: groups.map(([id, name]) => ({ id, title: name })) });
 
 export const TOPS = [
-  top('seen', 'Vu par d’autres', [['seen/messages', 'Messages envoyés'], ['seen/tickets', 'Tickets'], ['seen/code', 'Code partagé'], ['seen/published', 'Publications']]),
+  top('seen', 'Vu par d’autres', [['seen/drafts', 'Brouillons'], ['seen/messages', 'Messages envoyés'], ['seen/tickets', 'Tickets'], ['seen/code', 'Code partagé'], ['seen/published', 'Publications']]),
   top('machine', 'Sur la machine', [['machine/installs', 'Installations'], ['machine/processes', 'Services et processus'], ['machine/settings', 'Réglages'], ['machine/files', 'Fichiers hors projet'],
     ['machine/network', 'Réseau'], ['machine/browser', 'Navigateur'], ['machine/cache', 'Caches'], ['machine/other', 'Autre sur le poste']]),
   top('sessions', 'Entre sessions', [['sessions/messages', 'Messages aux sessions'], ['sessions/started', 'Sessions lancées'], ['sessions/scheduled', 'Tâches planifiées']]),

@@ -383,13 +383,13 @@ const unquote = (word) => word.replace(/^(['"])(.*)\1$/, '$2');
 
 // Every draft file an `rm` removes, each argument of it, with `~` expanded and a relative path read
 // against the directory a `cd` earlier in the same command moved to.
-export function draftDeletionsOf(command) {
+export function draftDeletionsOf(command, startCwd = null) {
   const out = [];
-  let cwd = null;
+  let cwd = startCwd;
   for (const clause of withoutHeredocBodies(command).split(/;|&&|\|\||\||\n/)) {
     const words = clause.trim().replace(/^[(\s]+/, '').split(/\s+/).filter(Boolean).map(unquote);
     while (/^\w+=/.test(words[0] ?? '')) words.shift();
-    if (words[0] === 'cd' && words[1]) { cwd = expandHome(words[1]); continue; }
+    if (words[0] === 'cd' && words[1]) { const to = expandHome(words[1]); cwd = to.startsWith('/') || !cwd ? to : `${cwd.replace(/\/+$/, '')}/${to}`; continue; }
     if (words[0] !== 'rm') continue;
     for (const arg of words.slice(1).filter((w) => !w.startsWith('-'))) {
       const path = expandHome(arg);

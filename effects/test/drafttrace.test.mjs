@@ -115,3 +115,21 @@ test('a watcher that cannot start leaves Claudar running', () => {
   assert.doesNotThrow(() => trace.start());
   trace.stop();
 });
+
+test('a heredoc to a relative path follows the last cd, or the call cwd', () => {
+  const D = '/h/.local/state/claudar/drafts';
+  const body = "cat > a.md <<'EOF'\nx\nEOF";
+  assert.deepEqual(draftWritesInBash(`cd ${D}/gmail && ${body}`), [{ path: `${D}/gmail/a.md`, event: 'written', content: 'x\n' }]);
+  assert.deepEqual(draftWritesInBash(`cd ${D} && cd slack && ${body}`), [{ path: `${D}/slack/a.md`, event: 'written', content: 'x\n' }]);
+  assert.deepEqual(draftWritesInBash(`cd "${D}/jira"; ${body}`), [{ path: `${D}/jira/a.md`, event: 'written', content: 'x\n' }]);
+  assert.deepEqual(draftWritesInBash(body, `${D}/gmail`), [{ path: `${D}/gmail/a.md`, event: 'written', content: 'x\n' }]);
+  assert.deepEqual(draftWritesInBash(`cd /tmp && ${body}`), [], 'a relative path outside drafts/ is not a draft');
+});
+
+test('a draft written after a cd into drafts/ is an action of the session, and a later rm after the same cd deletes it', () => {
+  const { dir, journal } = root();
+  const trace = createDraftTrace({ dir, journal, now: () => new Date(at(0)) });
+  const lines = [...bash(`cd ${dir}/slack && cat > C0123456789-x.md <<'EOF'\n${slackDraft}EOF`, 0), ...bash(`cd ${dir}/slack && rm C0123456789-x.md`, 5)];
+  const found = trace.eventsFor(lines, ['S']);
+  assert.deepEqual(found.map((a) => [a.kind, a.verb, a.ref.file]), [['slack_local', 'brouillon', join(dir, 'slack/C0123456789-x.md')]]);
+});

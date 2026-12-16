@@ -16,15 +16,25 @@ const kindOfPath = (path) => KIND_BY_DIR[dirOfPath(path)] ?? null;
 const near = (a, b) => Math.abs(Date.parse(a) - Date.parse(b)) <= NEAR_MS;
 
 // `cat > <draft> <<'EOF' … EOF` writes the body; `rm [-f] <draft>` deletes it.
-export function draftWritesInBash(command) {
+const unquoted = (word) => word.replace(/^(['"])(.*)\1$/, '$2');
+const resolved = (cwd, path) => (path.startsWith('/') || !cwd ? path : `${cwd.replace(/\/+$/, '')}/${path}`);
+
+// The directory `before` runs in: the call's own, moved by every `cd` ahead of the write.
+const cwdBefore = (before, startCwd) => {
+  let cwd = startCwd;
+  for (const m of before.matchAll(/(?:^|[;&|(\n])\s*cd\s+([^\s;&|)]+)/g)) cwd = resolved(cwd, expandHome(unquoted(m[1])));
+  return cwd;
+};
+
+export function draftWritesInBash(command, startCwd = null) {
   const out = [];
   const text = String(command ?? '');
   const heredoc = /(?:^|[\s;&|(])(?:cat|tee)?\s*>\s*(['"]?)(\S+?)\1\s*<<-?\s*(['"]?)(\w+)\3[^\n]*\n([\s\S]*?)\n\4(?=\s|$)/g;
   for (const m of text.matchAll(heredoc)) {
-    const path = expandHome(m[2]);
+    const path = resolved(cwdBefore(text.slice(0, m.index), startCwd), expandHome(m[2]));
     if (DRAFT_PATH.test(path)) out.push({ path, event: 'written', content: `${m[5]}\n` });
   }
-  for (const d of draftDeletionsOf(text)) out.push({ path: d.file, event: 'deleted' });
+  for (const d of draftDeletionsOf(text, startCwd)) out.push({ path: d.file, event: 'deleted' });
   return out;
 }
 
@@ -36,7 +46,7 @@ function mentionsOf(lines) {
       if (c?.type !== 'tool_use') continue;
       const at = line.timestamp ?? null;
       if (c.name === 'Write' && DRAFT_PATH.test(c.input?.file_path ?? '')) out.push({ path: c.input.file_path, event: 'written', at, via: 'write' });
-      if (c.name === 'Bash') for (const m of draftWritesInBash(c.input?.command)) out.push({ ...m, at, via: 'bash' });
+      if (c.name === 'Bash') for (const m of draftWritesInBash(c.input?.command, line.cwd ?? null)) out.push({ ...m, at, via: 'bash' });
     }
   }
   return out;

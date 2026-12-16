@@ -60,6 +60,20 @@
       "description": "Les pages que la session te montre (claudar-open) : la plus récente en haut, la page choisie dans un cadre, avec son adresse et « Ouvrir dans Chrome ».",
       "path": "browser",
       "scope": "session"
+    },
+    {
+      "id": "rules",
+      "name": "Rules",
+      "description": "Les rules chargées dans la session : d’où elles viennent, comment elles sont arrivées dans le contexte, et leur texte.",
+      "path": "rules",
+      "scope": "session"
+    },
+    {
+      "id": "skills",
+      "name": "Skills",
+      "description": "Les skills appelés par la session : d’où, définis où, et par quel sous-agent.",
+      "path": "skills",
+      "scope": "session"
     }
   ]
 }

@@ -30,3 +30,7 @@ An addon is not sandboxed: it runs with the rights of the person who installs it
 | [`connectors`](connectors) | the MCP connectors active in the session, those that failed and the sign-in-only ones folded away. Reads `claudar.controls()` and redraws on its `controls` event; ships its English dictionary |
 
 `node --test` at the root runs the addons' tests. Some load Claudar's own modules from a checkout: `CLAUDAR_DIR` (default `../claudar`).
+
+## Licence
+
+MIT, see [LICENSE](LICENSE).

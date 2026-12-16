@@ -60,7 +60,7 @@ function actionOf({ id, at, path, event, content }) {
   return { ...base, kind, title: null, text: '', link: null, ref: { file: path, ...(kind === 'ticket_draft' && { tracker: dirOfPath(path) }) } };
 }
 
-export function createDraftTrace({ dir, journal, now = () => new Date() }) {
+export function createDraftTrace({ dir, journal, now = () => new Date(), attribute = () => null }) {
   let watcher = null;
   // The last event per file, shared by record() and the watcher: Claudar's own write is journalled
   // once, with its session, and the watcher then sees nothing new.
@@ -138,10 +138,10 @@ export function createDraftTrace({ dir, journal, now = () => new Date() }) {
         timers.delete(path);
         const prev = last.get(path);
         const isKnown = prev && prev.event !== 'deleted';
-        if (!existsSync(path)) { if (isKnown) record({ path, event: 'deleted' }); return; }
+        if (!existsSync(path)) { if (isKnown) record({ path, event: 'deleted', sessionId: prev.sessionId }); return; }
         const content = readFileSync(path, 'utf8');
         if (isKnown && prev.content === content) return;
-        record({ path, event: isKnown ? 'written' : 'created', content });
+        record({ path, event: isKnown ? 'written' : 'created', content, sessionId: prev?.sessionId ?? attribute(path) });
       }, 40));
       });
       watcher.on('error', again);

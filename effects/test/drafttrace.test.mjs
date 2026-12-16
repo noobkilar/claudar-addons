@@ -133,3 +133,18 @@ test('a draft written after a cd into drafts/ is an action of the session, and a
   const found = trace.eventsFor(lines, ['S']);
   assert.deepEqual(found.map((a) => [a.kind, a.verb, a.ref.file]), [['slack_local', 'brouillon', join(dir, 'slack/C0123456789-x.md')]]);
 });
+
+test('a file no transcript claims is journalled for the session the host names, and stays with it', async () => {
+  const { dir, journal } = root();
+  const trace = createDraftTrace({ dir, journal, attribute: () => 'S1' });
+  trace.start();
+  const file = join(dir, 'slack/C0123456789-y.md');
+  const settle = () => new Promise((r) => setTimeout(r, 150));
+  writeFileSync(file, slackDraft); await settle();
+  writeFileSync(file, `${slackDraft}plus\n`); await settle();
+  rmSync(file); await settle();
+  trace.stop();
+  assert.deepEqual(trace.entries().map((e) => [e.event, e.sessionId]), [['created', 'S1'], ['written', 'S1'], ['deleted', 'S1']]);
+  assert.equal(trace.eventsFor([], ['S1']).length, 3, 'the session sees it');
+  assert.equal(trace.eventsFor([], ['S2']).length, 0, 'another session does not');
+});

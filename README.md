@@ -27,5 +27,6 @@ An addon is not sandboxed: it runs with the rights of the person who installs it
 | [`skills`](skills) | the skills the session and its subagents called, one card each: where each is defined, which repos called it, and by whom. Reads the session view through `claudar.view()`; ships its English dictionary |
 | [`stats`](stats) | what the session cost: tokens weighted like the limit, its share of the 5 h and weekly limits, per day, what grew the context most (with the detail of each growth), and the context breakdown from `/context`. Reads `claudar.view()` and `claudar.limits()`, sends `/context` through `claudar.prompt()`; ships its English dictionary |
 | [`advice`](advice) | how to make the session cost less: one line per costly habit (context, days, a big tool output, a cold cache), each with its number. Reads `claudar.view()` and `claudar.limits()`; ships its English dictionary |
+| [`connectors`](connectors) | the MCP connectors active in the session, those that failed and the sign-in-only ones folded away. Reads `claudar.controls()` and redraws on its `controls` event; ships its English dictionary |
 
 `node --test` at the root runs the addons' tests. The effects tests load Claudar's own modules from a checkout: `CLAUDAR_DIR` (default `../claudar`).

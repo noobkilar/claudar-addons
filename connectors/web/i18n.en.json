@@ -1,0 +1,14 @@
+{
+ "Aucun connecteur annoncé par la session.": "No connector announced by the session.",
+ "{} autres connecteurs claude.ai, non connectés": "{} other claude.ai connectors, not connected",
+ "Chargement des connecteurs": "Loading connectors",
+ "connecté": "connected",
+ "échec": "failed",
+ "en attente": "pending",
+ "à connecter": "to connect",
+ "actif": "active",
+ "{} outils": "{} tools",
+ "{} outil": "{} tool",
+ "{} connecteurs actifs dans cette session, tels que Claude Code les a annoncés.": "{} active connectors in this session, as Claude Code announced them.",
+ "{} connecteur actif dans cette session, tels que Claude Code les a annoncés.": "{} active connector in this session, as Claude Code announced them."
+}

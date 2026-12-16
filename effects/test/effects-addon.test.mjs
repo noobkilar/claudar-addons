@@ -302,3 +302,41 @@ test('a draft written by a subagent is sent by its session', async (t) => {
   assert.equal((await send(made, 's2', draft)).status, undefined);
   assert.deepEqual(sent.map(([id]) => id), ['s2']);
 });
+
+const slackSend = /slack_send_message[\s\S]*rm '[^']*drafts\/slack\/x\.md'/;
+const gmailSend = /send_message: to: ada@example\.com; cc: bob@example\.com; subject: « Release »[\s\S]*rm '[^']*drafts\/gmail\/x\.md'/;
+for (const [sub, content, order] of [
+  ['slack', draftText, slackSend],
+  ['gmail', '---\nto: ada@example.com\ncc: bob@example.com\nsubject: Release\n---\nhello\n', gmailSend],
+]) {
+  const local = () => {
+    const { file, given } = draftOnDisk(sub, content);
+    const sent = [];
+    const made = activateAndStop({ ...given, rows: () => [{ sessionId: 's1', pane: 'p' }], send: async (_id, text) => { sent.push(text); return {}; } });
+    return { file, sent, made };
+  };
+
+  test(`a local ${sub} draft: a stale card is refused, the latest one orders the text of the file`, async () => {
+    const { file, sent, made } = local();
+    const { actions: [old] } = await actionsOf(made, 's1');
+    writeFileSync(file, content.replace('hello', 'goodbye'));
+    assert.equal((await send(made, 's1', old)).json.code, 'not_latest');
+    assert.deepEqual(sent, []);
+    const { actions, latestDraftIds } = await actionsOf(made, 's1');
+    await send(made, 's1', actions.find((a) => a.id === latestDraftIds[0]));
+    assert.equal(sent.length, 1);
+    assert.match(sent[0], order);
+    assert.match(sent[0], /```text\ngoodbye\n/);
+    assert.doesNotMatch(sent[0], /hello/);
+  });
+
+  test(`a local ${sub} draft is deleted from its card without reaching the session`, async () => {
+    const { file, sent, made } = local();
+    const { actions: [draft] } = await actionsOf(made, 's1');
+    const answer = await post(made, 'POST /draft', { sessionId: 's1', effectId: draft.id, action: 'cancel' });
+    assert.equal(answer.json.isCancelled, true);
+    assert.equal(existsSync(file), false);
+    assert.deepEqual(sent, []);
+    assert.deepEqual((await actionsOf(made, 's1')).latestDraftIds, []);
+  });
+}

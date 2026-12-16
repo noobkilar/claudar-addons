@@ -23,8 +23,8 @@ One folder per kind:
 The folders are under `~/.local/state/claudar/`.
 
 Write the file with the Write tool and its full path: Claudar links a draft to its session by the
-path in the tool call. A file written another way (a script, a `cp`) is only guessed to belong to
-the session working at that moment, and may show no card.
+path in the tool call. A file no call names (written by a script) is only guessed to belong to the
+session working at that moment: with several working, its card offers no « Envoyer ».
 
 ```
 ---

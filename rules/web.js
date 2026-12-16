@@ -43,8 +43,8 @@ export default function register(claudar) {
       const groups = grouped(list, (r) => repo(r.path));
       const byScope = (k) => list.filter((r) => r.scope.key === k).length;
       return shell(el('div', { class: 'addon-summary' },
-          el('div', {}, el('strong', {}, String(list.length)), ' fichiers'),
-          el('div', { title: 'Chargées d’office partout' }, el('strong', {}, String(byScope('global'))), ' globales'),
+          el('div', {}, el('strong', {}, String(list.length)), list.length > 1 ? ' fichiers' : ' fichier'),
+          el('div', { title: 'Chargées d’office partout' }, el('strong', {}, String(byScope('global'))), byScope('global') > 1 ? ' globales' : ' globale'),
           el('div', { title: 'Chargées d’office dans ce repo' }, el('strong', {}, String(byScope('repo'))), ' repo'),
           el('div', { title: 'Chargées en lisant un fichier qui correspond' }, el('strong', {}, String(byScope('path'))), ' par chemin')),
         ...groups.map((g) => el('section', { class: 'group' },

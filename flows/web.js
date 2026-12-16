@@ -51,7 +51,7 @@ export default function register(claudar) {
           claudar.el('span', { class: 'num fr-dur' }, durationText(ms) ?? '—'),
           claudar.el('span', { class: 'num fr-tok' }, formatTokens(x.weighted)),
           claudar.el('span', { class: 'fr-flags' }, ...FLOW_SIGNALS.filter(([k]) => x[k]).map(([k, word, hint]) => claudar.ui.chip(claudar.el('span', {}, `${x[k]} `, x[k] > 1 ? `${word}s` : word), { class: `flag-${k}`, title: hint }))),
-          row ? claudar.ui.button('Ouvrir la session', { size: 'sm', onclick: () => { claudar.show(x.sessionId); } }) : claudar.el('span', { class: 'muted fr-gone', title: 'La session n’est plus dans la liste' }, 'fermée'));
+          row ? claudar.ui.button('Ouvrir la session', { size: 'sm', onclick: () => { document.getElementById('reader-dialog')?.close(); claudar.show(x.sessionId); } }) : claudar.el('span', { class: 'muted fr-gone', title: 'La session n’est plus dans la liste' }, 'fermée'));
       } })) : claudar.el('p', {}, 'Aucun run sur la période.')));
   }
 

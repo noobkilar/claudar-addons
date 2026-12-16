@@ -9,8 +9,9 @@ const { isTestCommand } = await import(host('server/testruns.mjs'));
 const { liveRefOf } = await import(host('server/forgerefs.mjs'));
 const { Tail, subagentsOf } = await import(host('server/transcripts.mjs'));
 const { transcriptFacts } = await import(host('server/recent.mjs'));
+const { createLineCache } = await import(host('server/linecache.mjs'));
 
-export const core = { profile, ticketSource, toolInputOf, createForges, forgeCommandOf, liveRefOf, Tail, subagentsOf, transcriptFacts, createForgeState, isTestCommand };
+export const core = { profile, ticketSource, toolInputOf, createForges, forgeCommandOf, liveRefOf, Tail, subagentsOf, transcriptFacts, createForgeState, isTestCommand, createLineCache };
 use(core);
 
 import { use as usePage } from '../web/core.js';

@@ -176,3 +176,114 @@ test('a Slack draft shows names and is saved and sent with the markup of the fil
   assert.ok(sent[0].includes('ok <@U0ZZZZZZZ8>'));
   assert.doesNotMatch(sent[0], /C0123456789/);
 });
+
+// Two sessions both working: s1 is the one the guess would name, having acted last.
+function twoSessions(dir, linesOfS2 = []) {
+  const drafts = join(dir, 'claudar/drafts');
+  mkdirSync(join(drafts, 'slack'), { recursive: true });
+  const paths = { s1: join(dir, 's1.jsonl'), s2: join(dir, 's2.jsonl') };
+  writeFileSync(paths.s1, '');
+  writeFileSync(paths.s2, linesOfS2.map((l) => JSON.stringify(l)).join('\n') + '\n');
+  const sent = [];
+  return {
+    given: {
+      ...claudar({ dir }),
+      draftsDir: drafts,
+      session: (id) => (paths[id] ? { path: paths[id], cwd: dir } : null),
+      rows: () => [{ sessionId: 's1', pane: '1', status: 'working', lastActivityAt: new Date().toISOString() }, { sessionId: 's2', pane: '2', status: 'working', lastActivityAt: '2026-01-01T00:00:00Z' }],
+      send: async (id, text) => { sent.push([id, text]); return {}; },
+    },
+    file: join(drafts, 'slack/C0123456789-x.md'),
+    sent,
+  };
+}
+const settle = () => new Promise((r) => setTimeout(r, 200));
+const draftText = '---\nto: #team\nchannel: C0123456789\n---\nhello\n';
+const actionsOf = async (made, sessionId) => (await get(made, 'GET /effects', { sessionId })).json;
+const send = (made, sessionId, effect) => post(made, 'POST /draft', { sessionId, effectId: effect.id, action: 'send', text: effect.text });
+
+for (const [form, call] of [
+  ['the Write tool', (file) => ({ name: 'Write', input: { file_path: file, content: draftText } })],
+  ['a heredoc', (file) => ({ name: 'Bash', input: { command: `cat > ${file} <<'EOF'\n${draftText}EOF` } })],
+  ['a redirection', (file) => ({ name: 'Bash', input: { command: `printf '%s' x > ${file}` } })],
+]) {
+  test(`both sessions working: a draft written by ${form} shows in its session only`, async (t) => {
+    const dir = root();
+    const file = join(dir, 'claudar/drafts/slack/C0123456789-x.md');
+    const lines = [{ type: 'assistant', cwd: dir, timestamp: new Date().toISOString(), message: { content: [{ type: 'tool_use', id: 'w1', ...call(file) }] } }];
+    const { given, sent } = twoSessions(dir, lines);
+    const made = activate(given);
+    t.after(() => made.stop());
+    writeFileSync(file, draftText); await settle();
+    assert.deepEqual((await actionsOf(made, 's1')).actions, []);
+    const owner = await actionsOf(made, 's2');
+    assert.equal(owner.actions.length, 1);
+    assert.equal(owner.actions[0].isUnsure, undefined);
+    assert.equal(owner.latestDraftIds.length, 1);
+    assert.equal((await send(made, 's2', owner.actions[0])).status, undefined);
+    assert.deepEqual(sent.map(([id]) => id), ['s2']);
+  });
+}
+
+test('both sessions working and no transcript claims the draft: no send from the guessed one', async (t) => {
+  const { given, file, sent } = twoSessions(root());
+  const made = activate(given);
+  t.after(() => made.stop());
+  writeFileSync(file, draftText); await settle();
+  assert.deepEqual((await actionsOf(made, 's2')).actions, []);
+  const [guessed] = (await actionsOf(made, 's1')).actions;
+  assert.equal(guessed.isUnsure, true);
+  const answer = await send(made, 's1', guessed);
+  assert.deepEqual([answer.status, answer.json.code], [409, 'unsure_session']);
+  assert.equal((await post(made, 'POST /draft', { sessionId: 's1', effectId: guessed.id, action: 'update', text: 'new' })).json.isLocal, true);
+  assert.equal((await actionsOf(made, 's1')).actions[0].isUnsure, true, 'editing proves no ownership');
+  assert.deepEqual(sent, []);
+});
+
+test('a send order is given once, until the draft changes', async (t) => {
+  const dir = root();
+  const file = join(dir, 'claudar/drafts/slack/C0123456789-x.md');
+  const { given, sent } = twoSessions(dir, [{ type: 'assistant', cwd: dir, timestamp: new Date().toISOString(), message: { content: [{ type: 'tool_use', id: 'w1', name: 'Write', input: { file_path: file, content: draftText } }] } }]);
+  const made = activate(given);
+  t.after(() => made.stop());
+  writeFileSync(file, draftText); await settle();
+  const [draft] = (await actionsOf(made, 's2')).actions;
+  const [first, second] = await Promise.all([send(made, 's2', draft), send(made, 's2', draft)]);
+  assert.deepEqual([first.status, second.json.code], [undefined, 'already_sending']);
+  const [after] = (await actionsOf(made, 's2')).actions;
+  assert.equal(after.isSending, true);
+  assert.equal((await send(made, 's2', after)).json.code, 'already_sending');
+  assert.equal(sent.length, 1);
+  await post(made, 'POST /draft', { sessionId: 's2', effectId: after.id, action: 'update', text: 'another text' });
+  const [changed] = (await actionsOf(made, 's2')).actions;
+  assert.equal(changed.isSending, undefined);
+  await send(made, 's2', changed);
+  assert.equal(sent.length, 2);
+});
+
+test('a send the host refuses can be clicked again', async (t) => {
+  const dir = root();
+  const file = join(dir, 'claudar/drafts/slack/C0123456789-x.md');
+  const { given } = twoSessions(dir, [{ type: 'assistant', cwd: dir, timestamp: new Date().toISOString(), message: { content: [{ type: 'tool_use', id: 'w1', name: 'Write', input: { file_path: file, content: draftText } }] } }]);
+  const made = activate({ ...given, send: async () => ({ error: 'not_live' }) });
+  t.after(() => made.stop());
+  writeFileSync(file, draftText); await settle();
+  const [draft] = (await actionsOf(made, 's2')).actions;
+  await send(made, 's2', draft);
+  assert.equal((await send(made, 's2', draft)).json.code, 'not_live');
+});
+
+test('a draft written by a subagent is sent by its session', async (t) => {
+  const dir = root();
+  const file = join(dir, 'claudar/drafts/slack/C0123456789-x.md');
+  const { given, sent } = twoSessions(dir);
+  mkdirSync(join(dir, 's2', 'subagents'), { recursive: true });
+  writeFileSync(join(dir, 's2', 'subagents', 'agent-a1.jsonl'), `${JSON.stringify({ type: 'assistant', isSidechain: true, cwd: dir, timestamp: new Date().toISOString(), message: { content: [{ type: 'tool_use', id: 'w1', name: 'Write', input: { file_path: file, content: draftText } }] } })}\n`);
+  const made = activate(given);
+  t.after(() => made.stop());
+  writeFileSync(file, draftText); await settle();
+  assert.deepEqual((await actionsOf(made, 's1')).actions, []);
+  const [draft] = (await actionsOf(made, 's2')).actions;
+  assert.equal((await send(made, 's2', draft)).status, undefined);
+  assert.deepEqual(sent.map(([id]) => id), ['s2']);
+});

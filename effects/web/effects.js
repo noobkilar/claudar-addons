@@ -94,10 +94,10 @@ document.addEventListener('visibilitychange', () => {
 const EFFECT_KIND_LABEL = { jira_draft: 'Jira', slack_local: 'Slack', gmail_local: 'Gmail', slack_draft: 'Slack', slack_message: 'Slack', gmail_draft: 'Gmail', gmail_sent: 'Gmail', jira: 'Jira', artifact: 'Artefact', worktree: 'Worktree', machine: 'Poste', other: 'Autre', session: 'Session', outside: 'Fichier', project: 'Projet', unknown: 'Commande' };
 const EFFECT_STATE_LABEL = { pending: 'en cours', failed: 'échec' };
 const STATUS_LABEL = { ...EFFECT_STATE_LABEL, done: 'fait' };
-const DRAFT_REFUSALS = { unchanged: 'le texte n’a pas changé', empty: 'le texte est vide', not_live: 'la session n’est pas ouverte dans herdr', unknown_effect: 'ce brouillon n’est plus dans le transcript', draft_gone: 'le fichier du brouillon n’existe plus', no_title: 'le titre manque (première ligne « # Titre »)' };
+const DRAFT_REFUSALS = { unchanged: 'le texte n’a pas changé', empty: 'le texte est vide', not_live: 'la session n’est pas ouverte dans herdr', already_sending: 'l’envoi est déjà demandé à la session', unsure_session: 'la session qui a écrit ce brouillon n’est pas certaine', unknown_effect: 'ce brouillon n’est plus dans le transcript', draft_gone: 'le fichier du brouillon n’existe plus', no_title: 'le titre manque (première ligne « # Titre »)' };
 const EFFECT_MR_STATE = { opened: 'ouverte', merged: 'fusionnée', closed: 'fermée', locked: 'verrouillée' };
 
-const isEditingEffects = (node) => node.contains(document.activeElement) && document.activeElement.matches('textarea, input');
+export const isEditingEffects = (node) => node.contains(document.activeElement) && document.activeElement.matches('textarea, input:not([type=checkbox]):not([type=radio])');
 
 function paintEffects(viewId) {
   for (const node of document.querySelectorAll('[data-addon=effects]')) {
@@ -266,7 +266,7 @@ const isLatestDraft = (e, viewId) => effectsViewOf(viewId).latest?.has(e.id) && 
 const draftTextOf = (e, viewId) => effectsViewOf(viewId).drafts.get(e.id) ?? e.text ?? '';
 
 // Send, update and cancel act on the text as edited, in the card or in the preview.
-function draftButtons(e, viewId, { onDone } = {}) {
+export function draftButtons(e, viewId, { onDone } = {}) {
   const view = effectsViewOf(viewId);
   const send = (action) => async () => {
     const res = await api.effectDraft({ sessionId: splitView(viewId).sessionId, effectId: e.id, action, text: draftTextOf(e, viewId) }).catch((err) => ({ ok: false, data: { message: err.message } }));
@@ -278,15 +278,17 @@ function draftButtons(e, viewId, { onDone } = {}) {
     if (res.data?.reason === 'terminal_draft') { toast('Envoyé à la session : il partira quand le brouillon du terminal sera envoyé ou effacé.'); return; }
     toast(res.data?.held ? 'Envoyé à la session : il partira à la fin de son tour.' : 'Envoyé à la session.');
   };
+  const sendThenReload = async () => { await send('send')(); loadEffects(viewId); };
   if (isConnectorDraft(e)) return [cancelButton(e, send('cancel'))];
   const isTicket = e.kind === 'jira_draft' || e.kind === 'ticket_draft';
   const publishTitle = e.ref?.isNew
     ? 'Publier : la session crée ce ticket, puis efface le brouillon'
     : 'Publier : la session publie ce texte en commentaire sur le ticket, puis efface le brouillon';
+  const sendButton = isTicket
+    ? fxIconButton('send', publishTitle, sendThenReload)
+    : fxIconButton('send', 'Envoyer : la session envoie ce texte, tel quel, au même destinataire', sendThenReload);
   return [
-    isTicket
-      ? fxIconButton('send', publishTitle, send('send'))
-      : fxIconButton('send', 'Envoyer : la session envoie ce texte, tel quel, au même destinataire', send('send')),
+    ...(e.isSending || e.isUnsure ? [] : [sendButton]),
     fxIconButton('update', isTicket ? 'Mettre à jour le brouillon : réécrit le brouillon local, rien n’est publié' : 'Mettre à jour le brouillon : réécrit le brouillon de Claudar, rien ne part tant que tu n’envoies pas', send('update')),
     cancelButton(e, send('cancel')),
   ];
@@ -467,6 +469,8 @@ function previewFacts(e, viewId) {
     ['Statut', statusOf(e)],
     e.isDanger ? ['Attention', 'Ne se reprend pas'] : null,
     e.isCancelled ? ['Note', 'Mis de côté dans Claudar ; le brouillon reste dans Slack'] : null,
+    e.isSending ? ['Envoi', 'Demandé à la session'] : null,
+    e.isUnsure ? ['Envoi', 'Désactivé : la session qui a écrit ce brouillon n’est pas certaine'] : null,
     e.to ? ['Pour', e.to] : null,
     e.why ? ['Pourquoi', localized(el('span', {}, e.why), e.why)] : null,
     e.folder ? ['Dossier', e.folder] : null,
@@ -484,13 +488,13 @@ function previewRules(e, viewId, close) {
 // Jira returns summaries with their HTML entities escaped.
 const decodeEntities = (text) => new DOMParser().parseFromString(String(text), 'text/html').body.textContent;
 
-function cardTitle(e) {
+export function cardTitle(e) {
   if (e.kind === 'worktree') return worktreeTitle(e);
   if (e.kind === 'jira') return `${e.ref.key}${e.title ? ` · ${decodeEntities(e.title)}` : ''}`;
   if (e.kind === 'jira_draft') return `Commentaire sur ${e.ref?.key ?? ''}`;
   // A command run with no description carries the command as its title: say so instead of repeating it.
   if (e.kind === 'machine') return e.title && !String(e.command ?? '').startsWith(e.title.slice(0, 40)) ? e.title : 'Commande lancée sans description';
-  return e.title || (e.to ? `À ${e.to}` : '');
+  return e.title || (e.to ? `À ${e.to}` : e.ref?.file?.split('/').pop().replace(/\.md$/, '') ?? '');
 }
 
 // The header, the same in both views and all a card shows: type and action, title, status, category.

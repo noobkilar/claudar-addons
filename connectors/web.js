@@ -14,7 +14,7 @@ export default function register(claudar) {
   const list = (controls) => {
     const { active, signin } = splitConnectors(controls);
     if (!active.length && !signin.length) return [el('p', { class: 'pop-note' }, 'Aucun connecteur annoncé par la session.')];
-    return [...active.map(row), signin.length ? el('details', { class: 'conn-more' }, el('summary', {}, `${signin.length} autres connecteurs claude.ai, non connectés`), ...signin.map(row)) : ''];
+    return [...active.map(row), signin.length ? el('details', { class: 'conn-more' }, el('summary', {}, signin.length > 1 ? `${signin.length} autres connecteurs claude.ai, non connectés` : `${signin.length} autre connecteur claude.ai, non connecté`), ...signin.map(row)) : ''];
   };
 
   function render() {

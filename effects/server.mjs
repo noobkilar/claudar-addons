@@ -4,6 +4,7 @@ import { join, resolve } from 'node:path';
 import { use } from './server/core.mjs';
 import { effectsOf, draftPrompt, attachWorktreeState, jiraDraftFile, jiraObservationsOf, jiraStatusesOf, latestDraftIdsOf, observedChanges, settleActions } from './server/effects.mjs';
 import { createDraftTrace } from './server/drafttrace.mjs';
+import { createDraftClaims } from './server/draftclaims.mjs';
 import { createBranchState } from './server/branchstate.mjs';
 import { createStatusHistory } from './server/statushistory.mjs';
 import { createSlackNames } from './server/slacknames.mjs';
@@ -23,18 +24,23 @@ export function activate(claudar) {
   use(core);
   const { draftsDir, journalDir, dataDir } = claudar;
   mkdirSync(draftsDir, { recursive: true });
-  // A file no transcript claims belongs to the session that was working when it appeared: the only
-  // one, else the one that acted last; none when no live session was active in the last 5 minutes.
+  // A file no transcript claims is guessed to be of a session working when it appeared, the one that
+  // acted last; with none working, of one active in the last 5 minutes. Several candidates: unsure.
   const ACTIVE_MS = 5 * 60_000;
+  const liveRows = () => claudar.rows().filter((r) => r.sessionId && r.pane);
   const sessionWritingNow = () => {
-    const live = claudar.rows().filter((r) => r.sessionId && r.pane);
+    const live = liveRows();
     const working = live.filter((r) => r.status === 'working');
-    const byRecency = (rows) => [...rows].sort((a, b) => String(b.lastActivityAt ?? '').localeCompare(String(a.lastActivityAt ?? '')))[0];
-    if (working.length) return byRecency(working).sessionId;
-    const last = byRecency(live);
-    return last && Date.now() - Date.parse(last.lastActivityAt) <= ACTIVE_MS ? last.sessionId : null;
+    const candidates = working.length ? working : live.filter((r) => Date.now() - Date.parse(r.lastActivityAt) <= ACTIVE_MS);
+    const [latest] = candidates.sort((a, b) => String(b.lastActivityAt ?? '').localeCompare(String(a.lastActivityAt ?? '')));
+    return latest ? { sessionId: latest.sessionId, isAmbiguous: candidates.length > 1 } : null;
   };
-  const draftTrace = createDraftTrace({ dir: draftsDir, journal: join(journalDir, 'drafts-log.jsonl'), attribute: sessionWritingNow });
+  const claims = createDraftClaims({
+    sessions: () => liveRows().flatMap(({ sessionId }) => { const path = claudar.session(sessionId)?.path; return path ? [{ sessionId, path }] : []; }),
+    createLineCache: core.createLineCache,
+    subagentsOf: core.subagentsOf,
+  });
+  const draftTrace = createDraftTrace({ dir: draftsDir, journal: join(journalDir, 'drafts-log.jsonl'), attribute: sessionWritingNow, claims });
   draftTrace.prune();
   draftTrace.start();
   const pruning = setInterval(() => draftTrace.prune(), 86_400_000);
@@ -47,6 +53,16 @@ export function activate(claudar) {
   const configDir = claudar.configDir ?? join(process.env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'claudar');
   const rules = createRules({ file: join(configDir, 'effects.json') });
   let isPublishing = false;
+  // A send already ordered, until the draft changes: given again only once the session is idle and
+  // had time to run it.
+  const RESEND_MS = 10 * 60_000;
+  const ordered = new Map();
+  const orderKeyOf = (sessionId, effect) => `${sessionId}\n${effect.object}`;
+  const isSending = (sessionId, effect) => {
+    const order = ordered.get(orderKeyOf(sessionId, effect));
+    if (!order || order.text !== (effect.rawText ?? effect.text)) return false;
+    return Date.now() - order.at < RESEND_MS || claudar.rows().some((r) => r.sessionId === sessionId && r.status === 'working');
+  };
   const settings = () => ({ ...rules.config(), rules: rules.list() });
   const cancelledFile = join(dataDir, 'cancelled-drafts.json');
   const cancelledDrafts = () => ({ ...claudar.savedState('cancelledDrafts'), ...readJson(cancelledFile) });
@@ -136,6 +152,7 @@ export function activate(claudar) {
           return !a.ref?.file || existsSync(a.ref.file);
         });
         for (const a of actions) a.scopes = scopesOf(a);
+        for (const a of actions) if (latestDraftIds.includes(a.id) && isSending(String(url.searchParams.get('sessionId')), a)) a.isSending = true;
         const { kept, hidden } = rules.apply(actions);
         const shown = kept.map((a) => ({ ...a, category: groupTitleOf(a.group) }));
         return { json: { actions: shown.reverse(), observed: await observedFor(actions, lines), latestDraftIds, hidden, ...settings() } };
@@ -171,7 +188,9 @@ export function activate(claudar) {
       'POST /draft': async ({ body }) => {
         const session = claudar.session(String(body.sessionId ?? ''));
         if (!session?.path) return { status: 404, json: { code: 'unknown_session' } };
-        const { actions } = effectsView(body.sessionId, null, { withAgents: true });
+        // The card's id is the session view's; a subagent's own draft is only found with the agents.
+        const own = effectsView(body.sessionId).actions;
+        const actions = own.some((e) => e.id === body.effectId) ? own : effectsView(body.sessionId, null, { withAgents: true }).actions;
         const effect = actions.find((e) => e.id === body.effectId);
         if (!effect) return { status: 404, json: { code: 'unknown_effect' } };
         // The page shows names: what it sends back is read against the markup the session wrote.
@@ -186,7 +205,7 @@ export function activate(claudar) {
             const file = effect.ref.file;
             if (!isDraftFileOf(effect)) return { status: 409, json: { code: 'draft_gone' } };
             rmSync(file, { force: true });
-            draftTrace.record({ path: file, event: 'deleted', sessionId: body.sessionId });
+            draftTrace.record({ path: file, event: 'deleted', sessionId: body.sessionId, isAmbiguous: effect.isUnsure });
           } else if (effect.kind === 'slack_draft') cancel(effect);
           else return { status: 400, json: { code: 'bad_action' } };
           return { json: { held: null, isLocal: true, isCancelled: true } };
@@ -200,14 +219,23 @@ export function activate(claudar) {
           const head = effect.kind !== 'jira_draft' ? /^---\n[\s\S]*?\n---\n/.exec(readFileSync(file, 'utf8'))?.[0] : '';
           if (head == null) return { status: 409, json: { code: 'draft_gone' } };
           writeFileSync(file, `${head}${String(edited)}`);
-          draftTrace.record({ path: file, event: 'written', content: `${head}${String(edited)}`, sessionId: body.sessionId });
+          draftTrace.record({ path: file, event: 'written', content: `${head}${String(edited)}`, sessionId: body.sessionId, isAmbiguous: effect.isUnsure });
           return { json: { held: null, isLocal: true } };
         }
         if (!claudar.rows().some((r) => r.sessionId === body.sessionId && r.pane)) return { status: 409, json: { code: 'not_live' } };
         let text;
         try { text = draftPrompt(written, { action: body.action, text: edited }); } catch (e) { return { status: 400, json: { code: e.code ?? 'bad_request', message: e.message } }; }
+        const key = orderKeyOf(body.sessionId, effect);
+        if (body.action === 'send') {
+          if (effect.isUnsure) return { status: 409, json: { code: 'unsure_session' } };
+          if (isSending(body.sessionId, effect)) return { status: 409, json: { code: 'already_sending' } };
+          ordered.set(key, { text: effect.rawText ?? effect.text, at: Date.now() });
+        }
         const sent = await claudar.send(body.sessionId, text);
-        if (sent.error) return { status: 409, json: { code: sent.error } };
+        if (sent.error) {
+          if (body.action === 'send') ordered.delete(key);
+          return { status: 409, json: { code: sent.error } };
+        }
         return sent.held ? { status: 202, json: { held: sent.held, reason: sent.reason } } : { json: { held: null } };
       },
     },

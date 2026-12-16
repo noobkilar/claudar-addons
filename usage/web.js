@@ -11,7 +11,7 @@ export default function register(claudar) {
   function refreshUsage() {
     if (isUsagePending) return;
     isUsagePending = true;
-    claudar.api.get('/ccusage').then((res) => {
+    claudar.api.get('/ccusage').catch(() => ({ ok: false })).then((res) => {
       usageCache = res.ok ? res.data : { error: 'Claudar ne répond pas.' };
       usageLoadedAt = Date.now();
     }).finally(() => { isUsagePending = false; claudar.rerender(); });
@@ -27,7 +27,7 @@ export default function register(claudar) {
   function refreshWorktrees(force = false) {
     if (isWorktreesPending) return;
     isWorktreesPending = true;
-    claudar.api.get(force ? '/worktrees?force=1' : '/worktrees').then((res) => {
+    claudar.api.get(force ? '/worktrees?force=1' : '/worktrees').catch(() => ({ ok: false })).then((res) => {
       worktreesCache = res.ok ? res.data : { error: 'Claudar ne répond pas.' };
       worktreesLoadedAt = Date.now();
     }).finally(() => { isWorktreesPending = false; claudar.rerender(); });
@@ -84,7 +84,7 @@ export default function register(claudar) {
         el('div', { class: 'us-line muted' }, el('span', {}, b.costPerHour != null ? `${usd(b.costPerHour, 0)}/h` : ''), el('span', {}, b.projectedCost != null ? `projection ${usd(b.projectedCost, 0)}` : ''))) : el('p', { class: 'muted' }, 'Aucun bloc actif.'),
       days.length ? el('section', { class: 'us-days', 'aria-label': 'Coût par jour' }, ...days.map((d) => el('div', { class: 'us-day', title: `${d.date} : ${usd(d.cost)}` }, el('span', { class: 'us-col', style: `height:${Math.max(2, Math.round((d.cost / max) * 60))}px` }), el('span', { class: 'us-d' }, d.date.slice(8))))) : '',
       worktreesSection(),
-      el('p', { class: 'muted us-foot' }, 'Chiffres de ccusage, toutes sessions, aux prix de l’API : ton forfait ne les facture pas, ils mesurent l’usage.', ' ', uiButton('Recalculer', { size: 'sm', onclick: async (e) => { e.currentTarget.disabled = true; await claudar.api.post('/ccusage/refresh', {}); usageLoadedAt = 0; refreshUsage(); } })),
+      el('p', { class: 'muted us-foot' }, 'Chiffres de ccusage, toutes sessions, aux prix de l’API : ton forfait ne les facture pas, ils mesurent l’usage.', ' ', uiButton('Recalculer', { size: 'sm', onclick: async (e) => { const button = e.currentTarget; button.disabled = true; const res = await claudar.api.post('/ccusage/refresh', {}).catch(() => ({ ok: false })); if (!res.ok) { button.disabled = false; return claudar.toast('Le recalcul a échoué.'); } usageLoadedAt = 0; refreshUsage(); } })),
     );
     return node;
   }

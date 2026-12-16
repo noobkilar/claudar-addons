@@ -106,9 +106,13 @@ export default function register(claudar) {
 
   async function bvLoad() {
     const sessionId = bvFor;
-    const res = await claudar.api.get(`/pages?sessionId=${encodeURIComponent(sessionId)}`);
+    const res = await claudar.api.get(`/pages?sessionId=${encodeURIComponent(sessionId)}`).catch(() => ({ ok: false }));
     if (sessionId !== bvFor) return;
-    bvPages = res.ok ? res.data.pages : [];
+    if (!res.ok) {
+      bvNode.replaceChildren(claudar.ui.empty('Les pages n’ont pas pu être lues.', { class: 'addon-empty-state' }), claudar.ui.button('Réessayer', { size: 'sm', onclick: bvLoad }));
+      return;
+    }
+    bvPages = res.data.pages;
     bvPaint();
   }
 

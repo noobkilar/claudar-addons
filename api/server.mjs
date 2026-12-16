@@ -10,6 +10,11 @@ const declaredApiOf = (apiOf) => (name) => {
   }
 };
 
+const isFromPage = (req) => req.headers['sec-fetch-mode'] === 'cors';
+
+// The developer's click: a session's curl or node sends no Sec-Fetch-Mode.
+const pageOnly = (handler) => async (request) => (isFromPage(request.req) ? handler(request) : { status: 403, json: { code: 'page_only' } });
+
 // The API client: calls, approvals and the OpenAPI sheets.
 export function activate(claudar) {
   const { apiOf, profile } = claudar.core;
@@ -31,7 +36,7 @@ export function activate(claudar) {
     'GET /calls': async ({ url }) => ({ json: { calls: apiCalls.list(url.searchParams.get('sessionId')) } }),
     'GET /pending': async () => ({ json: apiCalls.pending() }),
     'POST /send': async ({ req, body }) => {
-      const isPage = body.by === 'developer' && req.headers['sec-fetch-mode'] === 'cors';
+      const isPage = body.by === 'developer' && isFromPage(req);
       const input = {
         sessionId: typeof body.sessionId === 'string' ? body.sessionId.slice(0, 64) : null,
         api: typeof body.api === 'string' ? body.api : undefined,
@@ -66,7 +71,7 @@ export function activate(claudar) {
         return { json: { api: api.name, missing: false, sheet, text: sheet ? sheetText(sheet) : null } };
       } catch (err) { return { status: 400, json: { code: err.code ?? 'bad', message: err.message } }; }
     },
-    'POST /approve': async ({ body }) => ({ json: { isDone: apiCalls.approve(String(body.id ?? '')) } }),
-    'POST /cancel': async ({ body }) => ({ json: { isDone: apiCalls.cancel(String(body.id ?? '')) } }),
+    'POST /approve': pageOnly(async ({ body }) => ({ json: { isDone: apiCalls.approve(String(body.id ?? '')) } })),
+    'POST /cancel': pageOnly(async ({ body }) => ({ json: { isDone: apiCalls.cancel(String(body.id ?? '')) } })),
   } };
 }

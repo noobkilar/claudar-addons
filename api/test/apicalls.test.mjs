@@ -66,6 +66,17 @@ test('cancel refuses', async () => {
   assert.equal(r.status, 'refused');
 });
 
+test('a held call shows what will leave, its secrets masked', async () => {
+  const { calls } = setup();
+  const p = calls.send({ sessionId: SID, method: 'post', target: '/v3/me', headers: { Authorization: 'Bearer s3', 'x-a': 'one' }, body: { item: 'pen' } }, { by: 'session' });
+  await new Promise((r) => setTimeout(r, 10));
+  const [held] = calls.pending();
+  assert.deepEqual(held.headers, { Authorization: '•••', 'x-a': 'one' });
+  assert.equal(held.body, '{"item":"pen"}');
+  calls.cancel(held.id);
+  await p;
+});
+
 test('store keeps the last 200', async () => {
   const { calls } = setup({ base: 'http://localhost:8083/api' });
   for (let i = 0; i < 205; i += 1) await calls.send({ sessionId: SID, method: 'GET', target: `/n/${i}` }, { by: 'session' });

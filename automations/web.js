@@ -21,9 +21,11 @@ export default function register(claudar) {
     '.',
   ];
 
+  const ask = (request) => request.catch(() => ({ ok: false }));
+
   async function loadAutomations() {
-    const res = await claudar.api.get('/rules');
-    automationsCache = res.ok ? res.data : { rules: [], log: [] };
+    const res = await ask(claudar.api.get('/rules'));
+    automationsCache = res.ok ? res.data : { hasFailed: true };
     claudar.rerender();
   }
 
@@ -57,12 +59,14 @@ export default function register(claudar) {
   }
 
   const freshRule = async (id) => {
-    const res = await claudar.api.get('/rules');
-    return res.ok ? res.data.rules.find((r) => r.id === id) : null;
+    const res = await ask(claudar.api.get('/rules'));
+    const rule = res.ok ? res.data.rules.find((r) => r.id === id) : null;
+    if (!rule) claudar.toast('Cet automatisme n’a pas pu être relu.');
+    return rule;
   };
 
   async function saveRuleFromPage(rule) {
-    const res = await claudar.api.post('/rules', rule);
+    const res = await ask(claudar.api.post('/rules', rule));
     if (!res.ok) {
       claudar.toast(res.data?.message?.includes('needs a session') ? 'Il faut viser une session, un sujet ou un repo.' : res.data?.message?.includes('one prompt') ? 'Un seul prompt par automatisme, sauf à la fermeture.' : 'Automatisme refusé.');
       return false;
@@ -75,11 +79,14 @@ export default function register(claudar) {
   function automationForm({ editing = null, onDone }) {
     const row = selectedRow();
     const when = editing?.when ?? {};
-    const repos = claudar.api.get('/repos').then((res) => (res.ok ? res.data.repos : []));
+    const repos = ask(claudar.api.get('/repos')).then((res) => {
+      if (!res.ok) claudar.toast('La liste des repos n’a pas pu être lue.');
+      return res.ok ? res.data.repos : [];
+    });
     const form = claudar.el('form', {});
     const event = claudar.el('select', { name: 'event' }, ...Object.entries(EVENT_LABEL).map(([v, l]) => option(v, `Quand ${l}`)));
     event.value = when.event ?? 'turn_end';
-    const pattern = claudar.el('input', { name: 'pattern', placeholder: 'Texte ou regex (ex. MR ouverte)', value: when.pattern ?? '' });
+    const pattern = claudar.el('input', { name: 'pattern', placeholder: 'Texte ou regex (ex. PR ouverte)', value: when.pattern ?? '' });
     const isOtherSession = Boolean(when.sessionId) && when.sessionId !== row?.sessionId;
     const isOtherSubject = Boolean(when.subjectKey) && when.subjectKey !== row?.subject?.key;
     const scope = claudar.el('select', { name: 'scope' },
@@ -164,6 +171,28 @@ export default function register(claudar) {
     return lastError ? `Dernier déclenchement en échec : ${lastError}` : null;
   }
 
+  const DELETE_CONFIRM_MS = 4_000;
+  // Two clicks: the first arms the button for a few seconds.
+  function deleteButton(rule, onDeleted) {
+    let armed = null;
+    const button = claudar.ui.button('Supprimer', { tone: 'danger', size: 'sm', onclick: async () => {
+      if (!armed) {
+        button.textContent = 'Confirmer la suppression';
+        armed = setTimeout(() => { armed = null; button.textContent = 'Supprimer'; }, DELETE_CONFIRM_MS);
+        return;
+      }
+      clearTimeout(armed);
+      armed = null;
+      button.disabled = true;
+      const res = await ask(claudar.api.post('/rules/delete', { id: rule.id }));
+      if (res.ok) return onDeleted();
+      button.disabled = false;
+      button.textContent = 'Supprimer';
+      claudar.toast('La suppression a échoué.');
+    } });
+    return button;
+  }
+
   function ruleCard(r) {
     if (editRule?.id === r.id) return editRule.node;
     const note = ruleState(r);
@@ -186,7 +215,7 @@ export default function register(claudar) {
           editRule = { id: r.id, node: claudar.el('div', { class: 'rule' }, automationForm({ editing: current, onDone: done })) };
           claudar.rerender();
         } }),
-        claudar.ui.button('Supprimer', { tone: 'danger', size: 'sm', onclick: async () => { await claudar.api.post('/rules/delete', { id: r.id }); reload(); } })));
+        deleteButton(r, reload)));
   }
 
   function newRule() {
@@ -203,8 +232,11 @@ export default function register(claudar) {
       loadAutomations();
       return shell(claudar.skeleton({ count: 3, label: 'Chargement des automatisations' }));
     }
+    if (automationsCache.hasFailed) {
+      return shell(claudar.ui.empty('Les automatismes n’ont pas pu être lus.'), claudar.ui.button('Réessayer', { size: 'sm', onclick: () => { automationsCache = null; claudar.rerender(); } }));
+    }
     const { rules: list, log } = automationsCache;
-    return shell(list.length ? claudar.el('div', {}, ...claudar.ui.pager(list, { key: 'automations', render: ruleCard })) : claudar.ui.empty('Aucun automatisme. Exemple : quand un tour se termine sur ABC-1234, lancer un Claude dans qa avec « Lance /review-qa pour {{subject}} ».'),
+    return shell(list.length ? claudar.el('div', {}, ...claudar.ui.pager(list, { key: 'automations', render: ruleCard })) : claudar.ui.empty('Aucun automatisme. Exemple : quand la réponse contient « PR ouverte », lancer un nouveau Claude avec « Relis la PR de cette session ».'),
       newRuleNode ??= newRule(),
       log.length ? claudar.el('details', {}, claudar.el('summary', {}, `Déclenchements récents (${log.length})`), claudar.el('ul', {}, ...claudar.ui.pager(log.slice().reverse(), { key: 'automations:log', render: (l) => claudar.el('li', { class: l.ok ? '' : 'stale' }, `${claudar.relativeTime(l.at)} · ${l.name} · ${l.title}${l.ok ? '' : ` : ${l.error}`}`) }))) : '');
   }

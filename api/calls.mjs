@@ -3,7 +3,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { hostPolicy, urlOf } from './client.mjs';
+import { hostPolicy, maskHeaders, textBodyOf, urlOf } from './client.mjs';
 
 const DEFAULT_TIMEOUT_MS = 4 * 60_000; // under node:http's 5 min request timeout
 const KEPT = 200;
@@ -22,7 +22,7 @@ export function createApiCalls({ stateDir, broadcast, apiOf, send, timeoutMs = D
       return { name: null };
     }
   }
-  const publicHeld = (h) => ({ id: h.id, sessionId: h.sessionId, at: h.at, api: h.api.name, method: h.method, url: h.url, as: h.as ?? null });
+  const publicHeld = (h) => ({ id: h.id, sessionId: h.sessionId, at: h.at, api: h.api.name, method: h.method, url: h.url, as: h.as ?? null, headers: maskHeaders(h.headers), body: textBodyOf(h.method, h.body) ?? null });
   const pending = () => [...held.values()].map(publicHeld);
   const fileOf = (sessionId) => join(dir, `${sessionId}.jsonl`);
 
@@ -42,7 +42,7 @@ export function createApiCalls({ stateDir, broadcast, apiOf, send, timeoutMs = D
       store(req.sessionId, call);
       return { status: 'sent', call };
     } catch (err) {
-      const call = { id: randomUUID(), at: new Date().toISOString(), api: api.name, method: req.method, url: urlOf(api, req.target), as: req.as ?? null, by: req.by, request: { headers: {}, body: null }, response: null, error: [err.message ?? String(err), err.cause?.message || err.cause?.code].filter(Boolean).join(': ') };
+      const call = { id: randomUUID(), at: new Date().toISOString(), api: api.name, method: req.method, url: urlOf(api, req.target), as: req.as ?? null, by: req.by, request: { headers: maskHeaders(req.headers), own: maskHeaders(req.headers), body: textBodyOf(req.method, req.body) ?? null }, response: null, error: [err.message ?? String(err), err.cause?.message || err.cause?.code].filter(Boolean).join(': ') };
       store(req.sessionId, call);
       return { status: 'error', code: err.code ?? null, why: call.error, call };
     }
@@ -78,7 +78,7 @@ export function createApiCalls({ stateDir, broadcast, apiOf, send, timeoutMs = D
         const id = randomBytes(8).toString('hex');
         const approved = await new Promise((resolve) => {
           const timer = setTimeout(() => settle(id, false), timeoutMs);
-          held.set(id, { id, sessionId: req.sessionId ?? null, at: new Date().toISOString(), api, method: req.method, url, as: req.as, timer, resolve });
+          held.set(id, { id, sessionId: req.sessionId ?? null, at: new Date().toISOString(), api, method: req.method, url, as: req.as, headers: req.headers, body: req.body, timer, resolve });
           broadcast('apicalls-pending', pending());
         });
         if (!approved) return { status: 'refused', why: 'The developer did not send it (cancelled or no answer in 4 min)' };

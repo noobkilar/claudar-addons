@@ -10,5 +10,6 @@
  "{} outils": "{} tools",
  "{} outil": "{} tool",
  "{} connecteurs actifs dans cette session, tels que Claude Code les a annoncés.": "{} active connectors in this session, as Claude Code announced them.",
- "{} connecteur actif dans cette session, tels que Claude Code les a annoncés.": "{} active connector in this session, as Claude Code announced them."
+ "{} connecteur actif dans cette session, tels que Claude Code les a annoncés.": "{} active connector in this session, as Claude Code announced them.",
+ "Les connecteurs MCP actifs dans la session, et ceux en échec.": "The MCP connectors active in the session, and those that failed."
 }

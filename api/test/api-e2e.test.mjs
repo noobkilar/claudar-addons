@@ -121,7 +121,10 @@ test('outside localhost: waits for the click, approve sends, cancel does not; pr
     const running = cli('send', 'GET', '/echo/far', '--api', 'remote');
     await until(async () => (await held()).length === 1);
     assert.equal(seen.length, n, 'nothing sent before the click');
-    await rig.req('POST', route, { body: { id: (await held())[0].id } });
+    const id = (await held())[0].id;
+    const forged = await rig.req('POST', route, { body: { id } });
+    assert.equal(forged.status, 403, 'a curl cannot click'); assert.equal((await held()).length, 1);
+    await rig.page(route, { id });
     const r = await running;
     assert.equal(r.code, code, r.out + r.err); if (code) assert.match(r.err, /did not send/);
     assert.equal(seen.length, n + (code === 0 ? 1 : 0));

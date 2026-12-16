@@ -11,24 +11,48 @@ export default function register(claudar) {
   let avTab = 'response';
   let avEditor = null;
   let avFresh = null;
+  let hasLoadFailed = false;
+  const settlingIds = new Set();
   const avDocs = new Map();
+  const AV_MASK = '•••';
 
   const avSessionOf = () => { const view = claudar.viewId?.() ?? null; return view && !String(view).includes(':') ? view : null; };
   const avStatusClass = (c) => (c.error || !c.response ? 'is-failed' : c.response.status < 300 ? 'is-success' : c.response.status < 500 ? 'is-warn' : 'is-failed');
   const avPathOf = (url) => { try { const u = new URL(url); return `${u.pathname}${u.search}`; } catch { return url; } };
   const avHostOf = (url) => { try { return new URL(url).host; } catch { return ''; } };
-  const avSizeOf = (bytes) => (bytes < 1024 ? `${bytes} o` : `${(bytes / 1024).toFixed(bytes < 10240 ? 1 : 0)} Ko`);
+  const avSizeOf = (bytes) => { const unit = claudar.locale?.() === 'en' ? 'B' : 'o'; return bytes < 1024 ? `${bytes} ${unit}` : `${(bytes / 1024).toFixed(bytes < 10240 ? 1 : 0)} K${unit}`; };
   const avVerb = (method) => claudar.el('span', { class: `av-verb is-${String(method).toLowerCase()}` }, method);
-  const avHeldHere = () => avPending.filter((h) => h.sessionId === avFor);
+  const avHeldOrdered = () => [...avPending].sort((a, b) => Number(b.sessionId === avFor) - Number(a.sessionId === avFor));
+  const avAsk = (request) => request.catch(() => ({ ok: false }));
+  const avPretty = (text) => { try { return JSON.stringify(JSON.parse(text), null, 2); } catch { return text; } };
+
+  async function avSettle(id, route) {
+    if (settlingIds.has(id)) return;
+    settlingIds.add(id);
+    avRefresh();
+    const res = await avAsk(claudar.api.post(route, { id }));
+    settlingIds.delete(id);
+    if (!res.ok) claudar.toast('Claudar n’a pas pris le clic : réessaie.');
+    else if (!res.data?.isDone) claudar.toast('Cet appel n’attend plus.');
+    avRefresh();
+  }
 
   function avHeldItem(h) {
+    const disabled = settlingIds.has(h.id) || null;
+    const isElsewhere = h.sessionId !== avFor;
     return claudar.el('div', { class: 'av-held' },
       claudar.el('div', { class: 'av-held-title' }, avVerb(h.method), claudar.el('span', { class: 'av-path' }, h.url)),
       claudar.el('div', { class: 'av-held-why muted' }, h.as ? `La session veut l’envoyer en tant que ${h.as}. Hors de localhost, l’appel attend ton clic.` : 'La session veut l’envoyer. Hors de localhost, l’appel attend ton clic.'),
+      isElsewhere ? claudar.el('div', { class: 'av-held-other muted' }, 'Appel d’une autre session.', h.sessionId ? claudar.ui.button('Voir la session', { size: 'sm', onclick: () => claudar.show(h.sessionId) }) : '') : '',
+      Object.keys(h.headers ?? {}).length ? claudar.el('div', {}, claudar.el('h5', {}, 'En-têtes'), avHeaders(h.headers)) : '',
+      h.body ? claudar.el('div', {}, claudar.el('h5', {}, 'Corps'), claudar.el('pre', { class: 'sc-out av-raw', style: 'max-height:240px;overflow:auto' }, avPretty(h.body))) : claudar.el('p', { class: 'muted' }, 'Pas de corps.'),
       claudar.el('div', { class: 'av-held-actions' },
-        claudar.ui.button('Envoyer', { tone: 'primary', size: 'sm', onclick: async () => { await claudar.api.post('/approve', { id: h.id }); } }),
-        claudar.ui.button('Annuler', { size: 'sm', onclick: async () => { await claudar.api.post('/cancel', { id: h.id }); } })));
+        claudar.ui.button('Envoyer', { tone: 'primary', size: 'sm', disabled, onclick: () => avSettle(h.id, '/approve') }),
+        claudar.ui.button('Annuler', { size: 'sm', disabled, onclick: () => avSettle(h.id, '/cancel') })));
   }
+
+  // Above the split, so that a narrow dock never clips what is to be read before the click.
+  const avHeldBlock = () => claudar.el('div', { class: 'av-held-block', style: avPending.length ? 'flex:0 1 auto;min-height:0;max-height:70%;overflow:auto;padding:8px 8px 0' : 'flex:none' }, ...avHeldOrdered().map(avHeldItem));
 
   function avItem(c, slowestMs) {
     const isPicked = c.id === avPicked && !avEditor;
@@ -58,7 +82,7 @@ export default function register(claudar) {
     const doc = avDocs.get(key);
     if (!doc) {
       avDocs.set(key, 'loading');
-      claudar.api.get(`/doc?method=${encodeURIComponent(c.method)}&path=${encodeURIComponent(c.url)}${c.api ? `&api=${encodeURIComponent(c.api)}` : ''}`).then((res) => { avDocs.set(key, res.ok ? res.data : { error: true }); avPaint(); });
+      avAsk(claudar.api.get(`/doc?method=${encodeURIComponent(c.method)}&path=${encodeURIComponent(c.url)}${c.api ? `&api=${encodeURIComponent(c.api)}` : ''}`)).then((res) => { avDocs.set(key, res.ok ? res.data : { error: true }); avPaint(); });
       return claudar.el('p', { class: 'muted' }, 'Chargement de la doc…');
     }
     if (doc === 'loading') return claudar.el('p', { class: 'muted' }, 'Chargement de la doc…');
@@ -116,11 +140,19 @@ export default function register(claudar) {
   }
 
   function avOpenEditor(c) {
+    const kept = Object.entries(c?.request?.own ?? c?.request?.headers ?? {});
     avEditor = c
-      ? { api: c.api, method: c.method, url: c.url, as: c.as ?? '', headers: '', body: c.request?.body ? (() => { try { return JSON.stringify(JSON.parse(c.request.body), null, 2); } catch { return c.request.body; } })() : '' }
-      : { api: null, method: 'GET', url: '', as: '', headers: '', body: '' };
-    avEditor.names = null;
-    claudar.api.get(`/identities${avEditor.api ? `?api=${encodeURIComponent(avEditor.api)}` : ''}`).then((res) => { if (avEditor) { avEditor.names = res.ok ? res.data.names : []; avEditor.api ??= res.ok ? res.data.api : null; avPaint(); } });
+      ? { api: c.api, method: c.method, url: c.url, as: c.as ?? '', headers: kept.filter(([, v]) => v !== AV_MASK).map(([k, v]) => `${k}: ${v}`).join('\n'), dropped: kept.filter(([, v]) => v === AV_MASK).map(([k]) => k), body: c.request?.body ? avPretty(c.request.body) : '' }
+      : { api: null, method: 'GET', url: '', as: '', headers: '', dropped: [], body: '' };
+    const editor = avEditor;
+    editor.names = null;
+    avAsk(claudar.api.get(`/identities${editor.api ? `?api=${encodeURIComponent(editor.api)}` : ''}`)).then((res) => {
+      if (avEditor !== editor) return;
+      editor.names = res.ok ? res.data.names : [];
+      editor.namesError = res.ok ? null : res.data?.message ?? 'Claudar ne répond pas.';
+      editor.api ??= res.ok ? res.data.api : null;
+      avPaint();
+    });
     avPaint();
   }
 
@@ -130,26 +162,32 @@ export default function register(claudar) {
     const search = claudar.el('input', { type: 'search', class: 'av-search', placeholder: 'Chercher un endpoint dans la doc OpenAPI', oninput: async (ev) => {
       const q = ev.target.value.trim();
       if (q.length < 2) return found.replaceChildren();
-      const res = await claudar.api.get(`/find?q=${encodeURIComponent(q)}${e.api ? `&api=${encodeURIComponent(e.api)}` : ''}`);
+      const res = await avAsk(claudar.api.get(`/find?q=${encodeURIComponent(q)}${e.api ? `&api=${encodeURIComponent(e.api)}` : ''}`));
       if (!res.ok) return found.replaceChildren(claudar.el('p', { class: 'muted' }, 'Recherche impossible.'));
       if (res.data.missing) return found.replaceChildren(claudar.ui.empty('Pas de document OpenAPI.', { action: res.data.hint ? claudar.el('code', {}, ` ${res.data.hint}`) : '' }));
       found.replaceChildren(...res.data.found.map((f) => claudar.el('button', { type: 'button', class: 'av-found-item', onclick: () => { e.method = f.method; e.url = f.path; found.replaceChildren(); avPaint(); } }, avVerb(f.method), claudar.el('span', { class: 'av-path' }, f.path), f.summary ? claudar.el('span', { class: 'muted' }, f.summary) : '')));
     } });
     const method = claudar.el('select', { class: 'av-method-pick', onchange: (ev) => { e.method = ev.target.value; } }, ...AV_METHODS.map((m) => claudar.el('option', { value: m, selected: m === e.method || null }, m)));
-    const url = claudar.el('input', { class: 'av-url-input', value: e.url, placeholder: '/v3/employees ou une URL complète', oninput: (ev) => { e.url = ev.target.value; } });
+    const url = claudar.el('input', { class: 'av-url-input', value: e.url, placeholder: '/items ou une URL complète', oninput: (ev) => { e.url = ev.target.value; } });
     const as = claudar.el('select', { onchange: (ev) => { e.as = ev.target.value; } },
       ...(e.names ?? []).map((n) => claudar.el('option', { value: n, selected: n === e.as || null }, n)),
       ...(e.names && !e.names.length ? [claudar.el('option', { value: '' }, 'sans identité')] : []));
     const headers = claudar.el('textarea', { rows: 2, placeholder: 'En-têtes, un par ligne : Nom: valeur', oninput: (ev) => { e.headers = ev.target.value; } }, e.headers);
     const body = claudar.el('textarea', { rows: 8, class: 'av-body-input', placeholder: 'Corps JSON', oninput: (ev) => { e.body = ev.target.value; } }, e.body);
     const send = async () => {
+      if (e.isSending) return;
       const unfilled = e.url.split(/[?#]/)[0].match(/\{[^/{}]+\}/)?.[0];
       if (unfilled) return claudar.toast(`Remplace ${unfilled} dans le chemin avant d’envoyer.`);
       const hdrs = Object.fromEntries(e.headers.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => [l.slice(0, l.indexOf(':')).trim(), l.slice(l.indexOf(':') + 1).trim()]).filter(([k]) => k));
       let parsed = null;
       if (e.body.trim()) { try { parsed = JSON.parse(e.body); } catch { parsed = e.body; } }
-      const res = await claudar.api.post('/send', { sessionId: avFor, api: e.api, method: e.method, target: e.url, body: parsed, headers: hdrs, as: e.as || null, by: 'developer' });
+      e.isSending = true;
+      for (const button of avNode.querySelectorAll('.av-send')) button.disabled = true;
+      const res = await avAsk(claudar.api.post('/send', { sessionId: avFor, api: e.api, method: e.method, target: e.url, body: parsed, headers: hdrs, as: e.as || null, by: 'developer' }));
+      e.isSending = false;
+      for (const button of avNode?.querySelectorAll('.av-send') ?? []) button.disabled = false;
       if (!res.ok || res.data?.status === 'refused') return claudar.toast(res.data?.why ?? 'Envoi refusé.');
+      if (avEditor !== e) return;
       avEditor = null;
       avPicked = res.data.call?.id ?? avPicked;
       avTab = 'response';
@@ -158,9 +196,11 @@ export default function register(claudar) {
     return claudar.el('div', { class: 'sc-pane av-pane av-editor', 'data-key': 'editor' },
       claudar.el('div', { class: 'av-bar' }, claudar.el('b', {}, 'Nouvel appel'), claudar.ui.button('Fermer', { size: 'sm', onclick: () => { avEditor = null; avPaint(); } })),
       search, found,
-      claudar.el('div', { class: 'av-address' }, method, url, claudar.ui.button('Envoyer', { tone: 'primary', size: 'sm', onclick: send })),
+      claudar.el('div', { class: 'av-address' }, method, url, claudar.ui.button('Envoyer', { tone: 'primary', size: 'sm', class: 'av-send', disabled: e.isSending || null, onclick: send })),
       claudar.el('label', { class: 'av-field' }, 'En tant que', e.names ? as : claudar.el('span', { class: 'muted' }, 'chargement…')),
+      e.namesError ? claudar.el('p', { class: 'av-error' }, `Identités illisibles : ${e.namesError}`) : '',
       claudar.el('label', { class: 'av-field' }, 'En-têtes', headers),
+      e.dropped.length ? claudar.el('p', { class: 'muted' }, `En-têtes secrets non repris : ${e.dropped.join(', ')}. « En tant que » remet ceux de l’identité, ajoute les autres à la main.`) : '',
       claudar.el('label', { class: 'av-field' }, 'Corps', body));
   }
 
@@ -173,29 +213,43 @@ export default function register(claudar) {
       claudar.ui.button('+ Nouvel appel', { tone: 'primary', onclick: () => avOpenEditor(null) }));
   }
 
+  function avRefresh() {
+    claudar.setBadge(avPending.length);
+    if (avFor) avPaint();
+    else claudar.rerender();
+  }
+
+  function avFailed() {
+    return claudar.el('div', { class: 'av-blank' },
+      claudar.ui.empty('Les appels n’ont pas pu être lus.'),
+      claudar.ui.button('Réessayer', { size: 'sm', onclick: () => { hasLoadFailed = false; avNode.replaceChildren(claudar.skeleton({ count: 2, label: 'Chargement des appels' })); avLoad(); } }));
+  }
+
   function avPaint() {
     if (!avNode) return;
+    claudar.setBadge(avPending.length);
+    if (hasLoadFailed) return avNode.replaceChildren(avHeldBlock(), avFailed());
     const calls = avCalls ?? [];
     if (!calls.some((c) => c.id === avPicked)) avPicked = calls[0]?.id ?? null;
     const picked = calls.find((c) => c.id === avPicked);
-    const held = avHeldHere();
-    claudar.setBadge(held.length);
+    const held = avHeldBlock();
     const slowestMs = Math.max(0, ...calls.map((c) => c.response?.ms ?? 0));
     claudar.ui.pager.reveal('api', calls, (c) => c.id === avPicked);
     const list = claudar.el('div', { class: 'sc-list av-list', role: 'listbox', 'aria-label': 'Appels' },
       claudar.ui.button('+ Nouvel appel', { size: 'sm', class: 'av-new', onclick: () => avOpenEditor(null) }),
-      ...held.map(avHeldItem), ...claudar.ui.pager(calls, { key: 'api', render: (c) => avItem(c, slowestMs) }));
+      ...claudar.ui.pager(calls, { key: 'api', render: (c) => avItem(c, slowestMs) }));
     avFresh = null;
-    const isBlank = !calls.length && !held.length && !avEditor;
+    const isBlank = !calls.length && !avEditor;
     const pane = avEditor ? avEditorPane() : picked ? avCallPane(picked) : claudar.el('div', { class: 'sc-pane' });
     const oldList = avNode.querySelector('.sc-list');
     const listScroll = oldList?.scrollTop ?? 0;
     const oldPane = avNode.querySelector('.sc-pane');
     const paneScroll = oldPane && oldPane.dataset.key === pane.dataset.key ? oldPane.scrollTop : 0;
     if (avEditor && oldPane?.dataset.key === 'editor' && avNode.contains(document.activeElement)) {
+      avNode.querySelector('.av-held-block').replaceWith(held);
       oldList.replaceWith(list);
     } else {
-      avNode.replaceChildren(isBlank ? avBlank() : claudar.el('div', { class: 'sc-split av-split' }, list, pane));
+      avNode.replaceChildren(held, isBlank ? avBlank() : claudar.el('div', { class: 'sc-split av-split' }, list, pane));
       pane.scrollTop = paneScroll;
     }
     list.scrollTop = listScroll;
@@ -203,10 +257,11 @@ export default function register(claudar) {
 
   async function avLoad() {
     const sessionId = avFor;
-    const [calls, pending] = await Promise.all([claudar.api.get(`/calls?sessionId=${encodeURIComponent(sessionId)}`), claudar.api.get('/pending')]);
+    const [calls, pending] = await Promise.all([avAsk(claudar.api.get(`/calls?sessionId=${encodeURIComponent(sessionId)}`)), avAsk(claudar.api.get('/pending'))]);
+    if (pending.ok) avPending = pending.data;
     if (sessionId !== avFor) return;
-    avCalls = calls.ok ? calls.data.calls : [];
-    avPending = pending.ok ? pending.data : [];
+    hasLoadFailed = !calls.ok;
+    avCalls = calls.ok ? calls.data.calls : null;
     avPaint();
   }
 
@@ -220,21 +275,22 @@ export default function register(claudar) {
   }
   function apiPendingChanged(list) {
     avPending = Array.isArray(list) ? list : [];
-    if (avFor) claudar.setBadge(avHeldHere().length);
-    avPaint();
+    avRefresh();
   }
 
   function apiAddon() {
     const sessionId = avSessionOf();
-    if (sessionId !== avFor) { avFor = sessionId; avCalls = null; avPicked = null; avEditor = null; avTab = 'response'; avNode = null; }
-    if (!sessionId) return claudar.el('section', { class: 'addon addon-api', 'data-addon': 'api' }, claudar.ui.empty('Choisis une session.', { class: 'addon-empty-state' }));
+    if (sessionId !== avFor) { avFor = sessionId; avCalls = null; hasLoadFailed = false; avPicked = null; avEditor = null; avTab = 'response'; avNode = null; }
+    if (!sessionId) return claudar.el('section', { class: 'addon addon-api', 'data-addon': 'api' }, ...avPending.map(avHeldItem), claudar.ui.empty('Choisis une session.', { class: 'addon-empty-state' }));
     if (!avNode) avNode = claudar.el('div', { class: 'sc-body' }, claudar.skeleton({ count: 2, label: 'Chargement des appels' }));
-    if (avCalls) avPaint();
+    if (avCalls || hasLoadFailed) avPaint();
     else avLoad();
     return claudar.el('section', { class: 'addon addon-api', 'data-addon': 'api' }, avNode);
   }
 
   claudar.on('apicalls', apiCallAdded);
   claudar.on('apicalls-pending', apiPendingChanged);
+  // The badge counts the calls held before the tab was ever opened.
+  avAsk(claudar.api.get('/pending')).then((res) => { if (res.ok && Array.isArray(res.data)) apiPendingChanged(res.data); });
   return { render: apiAddon };
 }

@@ -33,5 +33,6 @@
  "Plugin {}": "Plugin {}",
  "Ailleurs": "Elsewhere",
  "Chargements": "Loads",
- "Fichier illisible ou hors des dossiers permis.": "File unreadable or outside the allowed folders."
+ "Fichier illisible ou hors des dossiers permis.": "File unreadable or outside the allowed folders.",
+ "Règles": "Rules"
 }

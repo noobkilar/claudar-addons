@@ -2,7 +2,7 @@
   "id": "automations",
   "apiVersion": 1,
   "name": "Automatismes",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Lancer une action quand une session finit, bloque ou répond quelque chose.",
   "scope": "global",
   "icon": "M13 2 4 14h7l-1 8 9-12h-7z",

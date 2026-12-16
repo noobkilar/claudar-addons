@@ -151,12 +151,14 @@ async function loadEffects(viewId) {
     view.observed = res.data?.observed ?? [];
     view.latest = new Set(res.data?.latestDraftIds ?? []);
     view.at = Date.now();
+    view.hasFailed = false;
     if (isSame) return;
   } catch (e) {
     if (isFirst) {
       view.list = [];
       // A closed session is not followed: nothing to list, and nothing went wrong.
-      if (e.message !== 'unknown_session') toast(`Effets illisibles : ${e.message}`);
+      view.hasFailed = e.message !== 'unknown_session';
+      if (view.hasFailed) toast(`Effets illisibles : ${e.message}`);
     } else return;
   } finally {
     view.loading = false;
@@ -359,6 +361,7 @@ function liveBlock(e, viewId) {
   if (!/^(mr|jira|worktree):/.test(e.object ?? '')) return '';
   const box = el('div', { class: 'fx-live' }, el('span', { class: 'muted' }, 'Lecture de l’état actuel…'));
   api.effectsLive(splitView(viewId).sessionId, e.object).then((res) => {
+    if (!res.ok) throw new Error('unreadable');
     const live = res.data ?? {};
     if (e.object.startsWith('mr:')) box.replaceChildren(live.mr ? mrLine({ ...live.mr, ...e.ref, link: e.link }, mrForgeOf(e)) : el('p', { class: 'muted' }, forgeWordsOf(mrForgeOf(e)).unreadable));
     else if (e.object.startsWith('jira:')) box.replaceChildren(live.jira ? fxJiraStatus(live.jira) : el('span', { class: 'muted' }, 'statut inconnu'));
@@ -639,7 +642,7 @@ function settingsBlock(viewId) {
     r.isShared ? el('span', { class: 'muted' }, 'livrée avec Claudar') : ui.button('Retirer', { size: 'sm', onclick: () => changeRules(viewId, api.removeRule({ match: r.match })) })) });
   const publish = isAdmin ? ui.button('Publier pour tous', { size: 'sm', onclick: (ev) => publishRules(ev.currentTarget) }) : '';
   return el('section', { class: 'fx-ignored' },
-    el('p', { class: 'muted' }, `Réglages des effets · ${hidden} cachées par vos règles`),
+    el('p', { class: 'muted' }, `Réglages des effets · ${hidden} cachées par tes règles`),
     el('h4', {}, 'Cachés par défaut'), el('div', { class: 'fx-defaults' }, ...byDefault),
     el('h4', {}, 'Règles'), rows.length ? el('ul', {}, ...rows) : el('p', { class: 'muted' }, 'Aucune règle pour l’instant.'),
     tick(isAdmin, 'Je maintiens ce dépôt', (ev) => changeRules(viewId, api.configure({ isAdmin: ev.target.checked }))), publish);
@@ -791,6 +794,7 @@ function effectsNode(viewId) {
   const { list } = ensureLoaded(viewId);
   if (!list) return shell(skeleton({ kind: 'cards', count: 3, label: 'Lecture des effets de la session' }));
   if (isSettingsOpen) return shell(settingsBlock(viewId), repoHooksBlock(splitView(viewId).sessionId, () => paintEffects(viewId)));
+  if (effectsViewOf(viewId).hasFailed) return shell(ui.empty('Les effets de la session n’ont pas pu être lus. Claudar réessaie.'));
   const isAgent = Boolean(splitView(viewId).agentId);
   const fresh = unseenIdsOf(viewId, list);
   const groups = EFFECT_GROUPS.map((g) => ({ ...g, items: list.filter((e) => isInEffectGroup(e, g)) })).filter((g) => g.items.length)

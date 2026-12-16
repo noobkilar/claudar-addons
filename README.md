@@ -1,12 +1,12 @@
 # Claudar Official
 
-The official catalog of Claudar's marketplace (Settings, "Marketplace"): built into Claudar, and the only catalog that bears this name. Claudar carries no addon of its own to choose from: what you add comes from here or from a catalog you add yourself.
+The official catalog of Claudar's marketplace (« Réglages › Addons », « Settings › Addons » in English): built into Claudar, and the only catalog that bears this name. Claudar carries no addon of its own to choose from: what you add comes from here or from a catalog you add yourself.
 
 A catalog is a git repository with a `marketplace.json` at its root. Each entry has an `id`, a `name`,
 a `description`, and either `path` (a folder of the catalog repository) or `source` (the https or ssh
 address of another git repository). The addon's own folder holds `addon.json` and its modules.
 
-Anyone can keep their own catalog: its address is added in the same Settings section.
+Anyone can keep their own catalog: its address is added in the same section.
 
 An addon is not sandboxed: it runs with the rights of the person who installs it. Read it first.
 
@@ -14,8 +14,8 @@ An addon is not sandboxed: it runs with the rights of the person who installs it
 
 | Addon | What it does |
 |---|---|
-| [`chatmode`](chatmode) | the voice conversation with your herdr sessions: a mic button in the top bar with its panel (mute, speed, answers, last exchanges). Needs the `chatmode` program running; its three folders are settings. Uses the page header slot `topControl` |
-| [`effects`](effects) | what the session did outside itself, one card each: drafts (Jira, Slack, mail), tickets, pull and merge requests, worktrees, what changed on the machine, with the rules that let a session do it alone. Only while it is on, sessions get the rule and the `effects-drafts` skill that leave a message for someone else waiting in its card. Reads the forges and Jira through Claudar's own helpers; ships its English dictionary (`web/i18n.en.json`) |
+| [`chatmode`](chatmode) | the voice conversation with your herdr sessions: a mic button in the top bar with its panel (mute, speed, answers, last exchanges). Needs the `chatmode` program running, which is not part of this repository; its state folder, speech folder and socket name are settings. Uses the page header slot `topControl` |
+| [`effects`](effects) | what the session did outside itself, one card each: drafts (Jira, Slack, mail), tickets, pull and merge requests, worktrees, what changed on the machine. A card can be approved, hidden or moved, which changes what the panel shows, never what a session may do. Only while it is on, sessions get the rule and the `effects-drafts` skill that leave a message for someone else waiting in its card. Reads the forges through Claudar's own helpers, and a ticket's status as the session last saw it; ships its English dictionary (`web/i18n.en.json`) |
 | [`usage`](usage) | ccusage's figures for all sessions (the day, the 5 h block, the week, the month, cost per day) and the worktrees and slots with what Claude cost on each, at API prices. Reads ccusage and the worktrees through Claudar; ships its English dictionary |
 | [`api`](api) | the API client: `claudar-api send/find/doc` (the CLI comes through the manifest `bin`) sends a call with the profile's identities, holds one beyond localhost for the developer's click, refuses a production write; the panel lists the calls, the response, the request and the OpenAPI doc, and « Modifier et rejouer » sends one again. Keeps its calls in its own folder; ships its rule, its `api` skill and its English dictionary |
 | [`browser`](browser) | the Navigateur: the pages a session shows with `claudar-open` (the CLI comes through the manifest `bin`), newest first, the picked one in a frame with its address bar, « Ouvrir dans Chrome » for a page that refuses framing; with Auto on, the tab comes forward while the session works. Keeps its history in its own folder; ships its rule, its `browser` skill and its English dictionary |
@@ -29,4 +29,4 @@ An addon is not sandboxed: it runs with the rights of the person who installs it
 | [`advice`](advice) | how to make the session cost less: one line per costly habit (context, days, a big tool output, a cold cache), each with its number. Reads `claudar.view()` and `claudar.limits()`; ships its English dictionary |
 | [`connectors`](connectors) | the MCP connectors active in the session, those that failed and the sign-in-only ones folded away. Reads `claudar.controls()` and redraws on its `controls` event; ships its English dictionary |
 
-`node --test` at the root runs the addons' tests. The effects tests load Claudar's own modules from a checkout: `CLAUDAR_DIR` (default `../claudar`).
+`node --test` at the root runs the addons' tests. Some load Claudar's own modules from a checkout: `CLAUDAR_DIR` (default `../claudar`).

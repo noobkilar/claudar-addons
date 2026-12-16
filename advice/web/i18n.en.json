@@ -1,0 +1,9 @@
+{
+ "Choisis une session.": "Pick a session.",
+ "Rien à signaler : contexte léger, cache bien relu.": "Nothing to report: light context, cache well reused.",
+ "Autocompact : Réglages": "Autocompact: Settings",
+ "Le contexte est à {} % : chaque message relit {} tokens. Pour la prochaine tâche, /compact ou une nouvelle session coûte bien moins.": "The context is at {} %: each message rereads {} tokens. For the next task, /compact or a new session costs far less.",
+ "Cette session dure depuis {} jours : chaque matin elle relit tout l'historique de la veille. Une session par ticket, et /clear entre deux sujets.": "This session has run for {} days: every morning it rereads all of yesterday's history. One session per ticket, and /clear between two topics.",
+ "Seulement {} % relu depuis le cache : une pause de plus de {} fait tout réécrire, au prix fort. « Garder au chaud » ou reprendre plus vite.": "Only {} % reread from the cache: a pause longer than {} rewrites everything, at full price. “Keep warm” or resume sooner.",
+ "Le plus gros ajout vient de {} : {} d'un coup. Filtre la sortie (tail, grep, --quiet) ou confie-le à un sous-agent, qui ne rapporte que sa conclusion.": "The biggest addition comes from {}: {} at once. Filter the output (tail, grep, --quiet) or hand it to a subagent, which reports only its conclusion."
+}

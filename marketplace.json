@@ -74,6 +74,20 @@
       "description": "Les skills appelés par la session : d’où, définis où, et par quel sous-agent.",
       "path": "skills",
       "scope": "session"
+    },
+    {
+      "id": "stats",
+      "name": "Stats",
+      "description": "Ce que la session a coûté, par jour, et ce qui a grossi son contexte.",
+      "path": "stats",
+      "scope": "session"
+    },
+    {
+      "id": "advice",
+      "name": "Conseils",
+      "description": "Comment faire coûter moins cher la session : contexte, cache, jours.",
+      "path": "advice",
+      "scope": "session"
     }
   ]
 }

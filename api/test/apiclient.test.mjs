@@ -159,3 +159,17 @@ test('a bearer-file api keeps its token on its own origin', async () => {
   assert.equal(seen[0].authorization, 'Bearer tok');
   assert.equal(seen[1].authorization, undefined);
 });
+
+test('a stored call keeps the headers its caller passed, apart from the identity', async () => {
+  const api = await fakeApi();
+  try {
+    const identities = { defaultName: async () => 'admin', headersFor: async () => ({ authorization: 'Bearer t' }), forget() {} };
+    const call = await sendCall({ api: { name: 'a', base: api.base }, target: '/me', headers: { 'x-a': 'one', 'X-Api-Key': 'k' } }, { identities });
+    assert.deepEqual(call.request.own, { 'x-a': 'one', 'X-Api-Key': '•••' });
+    assert.equal(call.request.headers.authorization, '•••');
+  } finally { await api.close(); }
+});
+
+test('a challenge header is not a secret', () => {
+  assert.deepEqual(maskHeaders({ 'www-authenticate': 'Bearer', 'x-auth-token': 't' }), { 'www-authenticate': 'Bearer', 'x-auth-token': '•••' });
+});

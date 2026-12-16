@@ -173,10 +173,15 @@ export default function register(claudar) {
     const sessionId = pvFor;
     if (!sessionId) return;
     const wanted = pvChosen.get(sessionId);
-    const res = await claudar.api.get(`/plan?sessionId=${encodeURIComponent(sessionId)}${wanted ? `&path=${encodeURIComponent(wanted)}` : ''}`);
+    const res = await claudar.api.get(`/plan?sessionId=${encodeURIComponent(sessionId)}${wanted ? `&path=${encodeURIComponent(wanted)}` : ''}`).catch(() => ({ ok: false }));
     if (sessionId !== pvFor || wanted !== pvChosen.get(sessionId)) return;
     if (pvLoadingPath === wanted) pvLoadingPath = null;
-    if (!res.ok) { if (pvData) pvPaint(); return; }
+    if (!res.ok) {
+      // The poll asks again: what was read before stays on screen.
+      if (pvData) pvPaint();
+      else pvNode.replaceChildren(claudar.ui.empty('Le plan n’a pas pu être lu.', { class: 'addon-empty-state' }));
+      return;
+    }
     pvData = res.data;
     pvPaint();
   }

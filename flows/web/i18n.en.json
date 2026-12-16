@@ -30,5 +30,9 @@
  "des runs avec ": "runs with ",
  "erreurs": "errors",
  "corrections": "corrections",
- "relances": "nudges"
+ "relances": "nudges",
+ "Indexation en cours…": "Indexing…",
+ "Les runs n’ont pas pu être lus.": "The runs could not be read.",
+ "Les flows n’ont pas pu être lus.": "The flows could not be read.",
+ "Réessayer": "Try again"
 }

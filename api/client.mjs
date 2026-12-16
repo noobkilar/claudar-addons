@@ -5,7 +5,9 @@ import { readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { expandHome } from './home.mjs';
 
-const SECRET_HEADERS = new Set(['authorization', 'cookie', 'set-cookie', 'x-xsrf-token', 'x-csrf-token', 'proxy-authorization']);
+const SECRET_HEADER = /auth|cookie|token|secret|passw|api[-_]?key|[cx]srf/i;
+// A challenge, not a credential.
+const SHOWN_HEADERS = new Set(['www-authenticate', 'proxy-authenticate']);
 const MASK = '•••';
 const MAX_KEPT_BODY = 2 * 1024 * 1024;
 const LOGIN_TIMEOUT_MS = 15_000;
@@ -20,7 +22,12 @@ export function hostPolicy(url, api = {}) {
 }
 
 export const maskHeaders = (headers = {}) =>
-  Object.fromEntries(Object.entries(headers).map(([k, v]) => [k, SECRET_HEADERS.has(k.toLowerCase()) ? MASK : v]));
+  Object.fromEntries(Object.entries(headers).map(([k, v]) => [k, SECRET_HEADER.test(k) && !SHOWN_HEADERS.has(k.toLowerCase()) ? MASK : v]));
+
+export function textBodyOf(method, body) {
+  if (body == null || method === 'GET' || method === 'HEAD') return undefined;
+  return typeof body === 'string' ? body : JSON.stringify(body);
+}
 
 export function urlOf(api, target) {
   if (/^https?:\/\//.test(target)) return target;
@@ -139,7 +146,7 @@ export async function sendCall({ api, method = 'GET', target, body = null, heade
   // The identities belong to the API's own origin: an absolute URL elsewhere goes without them.
   const isApiOrigin = (() => { try { return new URL(url).origin === new URL(api.base).origin; } catch { return false; } })();
   const identity = isApiOrigin ? as ?? (await identities.defaultName(api)) : null;
-  const textBody = body == null || verb === 'GET' || verb === 'HEAD' ? undefined : typeof body === 'string' ? body : JSON.stringify(body);
+  const textBody = textBodyOf(verb, body);
   const base = { accept: 'application/json', ...(textBody !== undefined ? { 'content-type': 'application/json' } : {}), ...headers };
   const build = async () => ({ url, method: verb, body: textBody, headers: { ...base, ...(isApiOrigin ? await identities.headersFor(api, identity) : {}) } });
   let req = await build();
@@ -156,7 +163,8 @@ export async function sendCall({ api, method = 'GET', target, body = null, heade
     method: verb,
     url,
     as: identity,
-    request: { headers: maskHeaders(req.headers), body: textBody ?? null },
+    // `own` is what the caller passed, without what the identity adds: a replay sends it again.
+    request: { headers: maskHeaders(req.headers), own: maskHeaders(headers), body: textBody ?? null },
     response,
   };
 }

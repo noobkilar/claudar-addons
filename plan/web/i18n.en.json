@@ -18,5 +18,8 @@
  "Toutes les tâches du plan sont terminées.": "Every task of the plan is done.",
  "Choisis une session.": "Pick a session.",
  "Lecture du plan": "Reading the plan",
- "Le plan ou la spec que la session suit, en direct : ses tâches, le registre d’exécution, les tickets et leur statut, et la liste de tâches de Claude.": "The plan or spec the session follows, live: its tasks, the execution ledger, the tickets and their status, and Claude's task list."
+ "Le plan ou la spec que la session suit, en direct : ses tâches, le registre d’exécution, les tickets et leur statut, et la liste de tâches de Claude.": "The plan or spec the session follows, live: its tasks, the execution ledger, the tickets and their status, and Claude's task list.",
+ "registre SDD": "SDD ledger",
+ "Revue finale ({})": "Final review ({})",
+ "Le plan n’a pas pu être lu.": "The plan could not be read."
 }

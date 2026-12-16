@@ -74,9 +74,16 @@ export default function register(claudar) {
   const pop = el('div', { class: 'chatmode-pop', role: 'dialog', 'aria-label': 'chatmode', hidden: true });
   anchor.append(el('style', {}, STYLE), pill, pop);
 
+  const ask = (request) => request.catch(() => ({ ok: false }));
+
   const control = async (action, fields) => {
-    const res = await api.post('/control', { action, ...fields });
+    const res = await ask(api.post('/control', { action, ...fields }));
     if (!res.ok || !res.data?.ok) toast('chatmode ne répond pas.');
+  };
+
+  const launch = async () => {
+    const res = await ask(api.post('/start'));
+    if (!res.ok || !res.data?.ok) toast('Impossible de lancer chatmode.');
   };
 
   function draw() {
@@ -104,7 +111,7 @@ export default function register(claudar) {
     body.push(el('div', { class: 'vpop-head' },
       el('div', { class: 'vpop-orb', 'data-state': state, style: `--level:${level}%` }, micSvg(MIC)),
       el('div', {}, el('div', { class: 'vpop-title' }, voiceLabel(chat)), el('div', { class: 'muted' }, chat.isOn ? (chat.session ? `Parle à ${chat.session}` : 'Suit la session au premier plan dans herdr') : 'La conversation vocale avec tes sessions herdr')),
-      el('button', { type: 'button', class: `vpop-switch${chat.isOn ? ' on' : ''}`, role: 'switch', 'aria-checked': String(chat.isOn), title: chat.isOn ? 'Éteindre chatmode' : 'Allumer chatmode', onclick: async () => { if (chat.isOn) return control('quit'); const res = await api.post('/start'); if (!res.ok) toast('Impossible de lancer chatmode.'); } }, el('i'))));
+      el('button', { type: 'button', class: `vpop-switch${chat.isOn ? ' on' : ''}`, role: 'switch', 'aria-checked': String(chat.isOn), title: chat.isOn ? 'Éteindre chatmode' : 'Allumer chatmode', onclick: () => (chat.isOn ? control('quit') : launch()) }, el('i'))));
 
     if (chat.question) {
       body.push(el('div', { class: 'vpop-question' }, el('div', {}, chat.question), el('div', { class: 'vpop-row' },
@@ -141,7 +148,7 @@ export default function register(claudar) {
   }
 
   const take = (state) => { voice = state; draw(); };
-  api.get('/state').then((r) => { if (r.ok) take(r.data); });
+  ask(api.get('/state')).then((r) => take(r.ok ? r.data : { ...voice, chatmode: { isOn: false, warning: 'L’état de chatmode n’a pas pu être lu.' } }));
   claudar.on('voice', take);
   claudar.on('follow', ({ sessionId }) => claudar.show(sessionId));
   claudar.on('session', (session) => { if (session?.id) api.post('/select', { sessionId: session.id }); });

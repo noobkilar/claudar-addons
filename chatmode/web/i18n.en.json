@@ -28,5 +28,13 @@
   "en attente": "waiting",
   "Derniers échanges ({})": "Last exchanges ({})",
   "Rien encore.": "Nothing yet.",
-  "Le bouton du micro est dans la barre du haut.": "The mic button is in the top bar."
+  "Le bouton du micro est dans la barre du haut.": "The mic button is in the top bar.",
+  "Oui": "Yes",
+  "Non": "No",
+  "L’état de chatmode n’a pas pu être lu.": "The state of chatmode could not be read.",
+  "Dossier d’état": "State folder",
+  "Là où chatmode garde son journal. Vide : ~/.local/state/chatmode.": "Where chatmode keeps its log. Empty: ~/.local/state/chatmode.",
+  "Dossier de la parole": "Speech folder",
+  "Le nom du dossier dans le dossier d’exécution. Vide : chatmode-speech.": "The folder name in the runtime directory. Empty: chatmode-speech.",
+  "Le nom du socket dans le dossier d’exécution. Vide : chatmode.sock.": "The socket name in the runtime directory. Empty: chatmode.sock."
 }

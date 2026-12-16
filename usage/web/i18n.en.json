@@ -21,5 +21,11 @@
  "Coût par jour": "Cost per day",
  "Chiffres de ccusage, toutes sessions, aux prix de l’API : ton forfait ne les facture pas, ils mesurent l’usage.": "ccusage figures, all sessions, at API prices: your plan does not bill them, they measure usage.",
  "ccusage : coût du jour, du bloc de 5 h, de la semaine et du mois, toutes sessions, et les worktrees avec ce que Claude a coûté sur chacun.": "ccusage: cost of the day, the 5 h block, the week and the month, all sessions, and the worktrees with what Claude cost on each.",
- "Recalculer": "Recompute"
+ "Recalculer": "Recompute",
+ "détaché": "detached",
+ "Bloc de 5 h": "5 h block",
+ "encore {} h {}": "{} h {} left",
+ "{} M tokens": "{} M tokens",
+ "projection {}": "projected {}",
+ "Le recalcul a échoué.": "The recompute failed."
 }

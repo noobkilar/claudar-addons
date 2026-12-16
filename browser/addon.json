@@ -2,14 +2,14 @@
   "id": "browser",
   "apiVersion": 1,
   "name": "Navigateur",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Les pages que la session te montre (claudar-open) : la plus récente en haut, la page choisie dans un cadre, avec son adresse et « Ouvrir dans Chrome ».",
   "scope": "session",
   "icon": "M3 4h18v16H3zM3 9h18M6 6.5h.01M9 6.5h.01",
   "web": "web.js",
   "server": "server.mjs",
   "needs": [
-    "browser.base (and browser.storybook for story:<id>) in the profile, to resolve a path"
+    "browser.base (et browser.storybook pour story:<id>) dans le profil, pour résoudre un chemin"
   ],
   "rules": [
     "rules/claudar-browser.md"

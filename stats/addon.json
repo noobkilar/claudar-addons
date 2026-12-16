@@ -1,1 +1,1 @@
-{"id":"stats","apiVersion":1,"name":"Stats","version":"1.0.0","description":"Ce que la session a coûté, par jour, et ce qui a grossi son contexte.","scope":"session","icon":"M12 3a9 9 0 1 0 9 9h-9z","web":"web.js","needs":[],"i18n":"web/i18n.en.json"}
+{"id":"stats","apiVersion":1,"name":"Stats","version":"1.0.1","description":"Ce que la session a coûté, par jour, et ce qui a grossi son contexte.","scope":"session","icon":"M12 3a9 9 0 1 0 9 9h-9z","web":"web.js","needs":[],"i18n":"web/i18n.en.json"}

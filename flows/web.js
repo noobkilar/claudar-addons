@@ -12,10 +12,11 @@ export default function register(claudar) {
   let flowsCache = null;
   let sessionRows = null;
   const shell = (...body) => claudar.el('section', { class: 'addon addon-flows', 'data-addon': 'flows' }, ...body);
+  const ask = (request) => request.catch(() => ({ ok: false }));
   async function loadFlows() {
     const to = Date.now();
-    const res = await claudar.api.get(`/summary?from=${to - flowsRange * DAY_MS}&to=${to}`);
-    flowsCache = res.ok ? res.data : { summary: [], scan: null };
+    const res = await ask(claudar.api.get(`/summary?from=${to - flowsRange * DAY_MS}&to=${to}`));
+    flowsCache = res.ok ? res.data : { hasFailed: true };
     claudar.rerender();
   }
 
@@ -32,8 +33,9 @@ export default function register(claudar) {
     const body = claudar.reader({ glyph: '↯', title: r.skill, chips: [plural(r.runs, 'run'), `médiane ${durationText(r.medianMs) ?? '—'}`, `${formatTokens(r.totalWeighted)} tokens au total`, r.unattended ? 'lancé par des scripts' : null] });
     body.replaceChildren(claudar.el('div', { class: 'reader-loading' }, claudar.skeleton({ count: 5, label: 'Lecture des runs' })));
     const from = Date.now() - flowsRange * DAY_MS;
-    const res = await claudar.api.get(`/runs?skill=${encodeURIComponent(r.skill)}&from=${from}&to=${Date.now()}`);
-    const runs = (res.ok ? res.data : []).filter((x) => x.unattended === r.unattended);
+    const res = await ask(claudar.api.get(`/runs?skill=${encodeURIComponent(r.skill)}&from=${from}&to=${Date.now()}`));
+    if (!res.ok) return body.replaceChildren(claudar.el('p', { class: 'muted' }, 'Les runs n’ont pas pu être lus.'));
+    const runs = res.data.filter((x) => x.unattended === r.unattended);
     const maxMs = Math.max(1, ...runs.map((x) => x.endedAt - x.startedAt));
     const titleOf = (id) => [...(sessionRows?.attended ?? []), ...(sessionRows?.unattended ?? [])].find((x) => x.sessionId === id) ?? null;
     const totals = Object.fromEntries(FLOW_SIGNALS.map(([k]) => [k, runs.filter((x) => x[k] > 0).length]));
@@ -57,6 +59,9 @@ export default function register(claudar) {
     if (!flowsCache) {
       loadFlows();
       return shell(claudar.skeleton({ kind: 'lines', count: 5, label: 'Chargement des flows' }));
+    }
+    if (flowsCache.hasFailed) {
+      return shell(claudar.ui.empty('Les flows n’ont pas pu être lus.'), claudar.ui.button('Réessayer', { size: 'sm', onclick: () => { flowsCache = null; claudar.rerender(); } }));
     }
     const range = claudar.el('select', { onchange: (e) => { flowsRange = Number(e.target.value); flowsCache = null; claudar.rerender(); } }, ...[[1, '24 h'], [7, '7 jours'], [30, '30 jours'], [90, '90 jours']].map(([v, l]) => claudar.el('option', { value: String(v), selected: v === flowsRange || null }, l)));
     const rows = flowsCache.summary.slice(0, 40);

@@ -66,5 +66,6 @@
  "{} (aujourd'hui)": "{} (today)",
  "{} outils": "{} tools",
  "Mesuré {}": "Measured {}",
- ", Messages ajusté depuis": ", Messages adjusted since"
+ ", Messages ajusté depuis": ", Messages adjusted since",
+ "Ce que la session a coûté, par jour, et ce qui a grossi son contexte.": "What the session cost, per day, and what grew its context."
 }

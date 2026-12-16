@@ -2,7 +2,7 @@
   "id": "plan",
   "apiVersion": 1,
   "name": "Plan",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Le plan ou la spec que la session suit, en direct : ses tâches, le registre d’exécution, les tickets et leur statut, et la liste de tâches de Claude.",
   "scope": "session",
   "icon": "M9 6h11M9 12h11M9 18h11M4 5.5l1 1 2-2M4 11.5l1 1 2-2M4.5 18h1",

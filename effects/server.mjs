@@ -23,7 +23,18 @@ export function activate(claudar) {
   use(core);
   const { draftsDir, journalDir, dataDir } = claudar;
   mkdirSync(draftsDir, { recursive: true });
-  const draftTrace = createDraftTrace({ dir: draftsDir, journal: join(journalDir, 'drafts-log.jsonl') });
+  // A file no transcript claims belongs to the session that was working when it appeared: the only
+  // one, else the one that acted last; none when no live session was active in the last 5 minutes.
+  const ACTIVE_MS = 5 * 60_000;
+  const sessionWritingNow = () => {
+    const live = claudar.rows().filter((r) => r.sessionId && r.pane);
+    const working = live.filter((r) => r.status === 'working');
+    const byRecency = (rows) => [...rows].sort((a, b) => String(b.lastActivityAt ?? '').localeCompare(String(a.lastActivityAt ?? '')))[0];
+    if (working.length) return byRecency(working).sessionId;
+    const last = byRecency(live);
+    return last && Date.now() - Date.parse(last.lastActivityAt) <= ACTIVE_MS ? last.sessionId : null;
+  };
+  const draftTrace = createDraftTrace({ dir: draftsDir, journal: join(journalDir, 'drafts-log.jsonl'), attribute: sessionWritingNow });
   draftTrace.prune();
   draftTrace.start();
   const pruning = setInterval(() => draftTrace.prune(), 86_400_000);

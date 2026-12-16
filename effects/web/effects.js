@@ -266,7 +266,7 @@ const isLatestDraft = (e, viewId) => effectsViewOf(viewId).latest?.has(e.id) && 
 const draftTextOf = (e, viewId) => effectsViewOf(viewId).drafts.get(e.id) ?? e.text ?? '';
 
 // Send, update and cancel act on the text as edited, in the card or in the preview.
-export function draftButtons(e, viewId, { onDone } = {}) {
+export function draftButtons(e, viewId, { onDone, onEdit } = {}) {
   const view = effectsViewOf(viewId);
   const send = (action) => async () => {
     const res = await api.effectDraft({ sessionId: splitView(viewId).sessionId, effectId: e.id, action, text: draftTextOf(e, viewId) }).catch((err) => ({ ok: false, data: { message: err.message } }));
@@ -289,7 +289,7 @@ export function draftButtons(e, viewId, { onDone } = {}) {
     : fxIconButton('send', 'Envoyer : la session envoie ce texte, tel quel, au même destinataire', sendThenReload);
   return [
     ...(e.isSending || e.isUnsure ? [] : [sendButton]),
-    fxIconButton('update', isTicket ? 'Mettre à jour le brouillon : réécrit le brouillon local, rien n’est publié' : 'Mettre à jour le brouillon : réécrit le brouillon de Claudar, rien ne part tant que tu n’envoies pas', send('update')),
+    onEdit ? fxIconButton('edit', 'Modifier le texte', onEdit) : fxIconButton('update', isTicket ? 'Mettre à jour le brouillon : réécrit le brouillon local, rien n’est publié' : 'Mettre à jour le brouillon : réécrit le brouillon de Claudar, rien ne part tant que tu n’envoies pas', send('update')),
     cancelButton(e, send('cancel')),
   ];
 }
@@ -385,7 +385,7 @@ const outsideNameOf = (e) => (e.kind === 'mr' || e.kind === 'ticket_draft' ? kin
 const OUTSIDE_NAME = { slack_local: 'Slack', slack_draft: 'Slack', slack_message: 'Slack', gmail_draft: 'Gmail', gmail_sent: 'Gmail', jira: 'Jira', jira_draft: 'Jira', artifact: 'claude.ai', other: 'le service' };
 
 // The preview: what the action did, sized to its content, with the card's own gestures.
-function openPreview(e, viewId) {
+function openPreview(e, viewId, { isEditing = false } = {}) {
   const isOpen = isDraftKind(e.kind) && !isConnectorDraft(e) && isLatestDraft(e, viewId);
   const text = draftTextOf(e, viewId);
   const body = readerShell({
@@ -410,14 +410,15 @@ function openPreview(e, viewId) {
     });
     area.hidden = true;
     // One view at a time: the rendered message, or its source once asked for.
-    const edit = ui.iconButton(fxIcon('edit'), { label: 'Modifier le texte', title: 'Modifier le texte', class: 'fx-draft-act fx-draft-edit', 'aria-pressed': 'false', onclick: () => {
-      const isEditing = area.hidden;
-      area.hidden = !isEditing;
-      message.node.hidden = isEditing;
-      edit.setAttribute('aria-pressed', String(isEditing));
-      if (isEditing) area.focus();
-    } });
+    const edit = ui.iconButton(fxIcon('edit'), { label: 'Modifier le texte', title: 'Modifier le texte', class: 'fx-draft-act fx-draft-edit', 'aria-pressed': 'false', onclick: () => showSource(area.hidden) });
+    const showSource = (isShown) => {
+      area.hidden = !isShown;
+      message.node.hidden = isShown;
+      edit.setAttribute('aria-pressed', String(isShown));
+      if (isShown) area.focus();
+    };
     body.replaceChildren(el('div', { class: 'fx-preview' }, el('div', { class: 'reader-grid fx-reader' }, message.node, area, el('footer', { class: 'fx-preview-foot' }, edit, bar)), previewDetails(e, viewId), previewRules(e, viewId, close)));
+    if (isEditing) showSource(true);
     return;
   }
   const shown = e.text ? e : withEarlierText(e, viewId);
@@ -684,9 +685,12 @@ function localized(node, text) {
   return node;
 }
 
+// An open draft is sent, edited or deleted from its card; the text itself is edited in the preview.
+const cardDraftActions = (e, viewId) => (isLatestDraft(e, viewId) ? fxActions(...draftButtons(e, viewId, { onEdit: () => openPreview(e, viewId, { isEditing: true }) })) : '');
+
 // One action as it was at that moment: no history, no count, no message frame.
 function card(e, viewId, { isNew = false } = {}) {
-  const node = ui.card([...cardHead(e, { title: cardTitleNode(e) }), isNew ? el('span', { class: 'fx-new', role: 'img', 'aria-label': 'nouveau' }) : '', el('div', { class: 'fx-foot' }, when(e.at))], { tag: 'article', class: `fx-card fx-c-${e.kind} fx-k-${e.kind} fx-clickable${isNew ? ' is-new' : ''}`, title: 'Clic pour tous les détails',
+  const node = ui.card([...cardHead(e, { title: cardTitleNode(e) }), cardDraftActions(e, viewId), isNew ? el('span', { class: 'fx-new', role: 'img', 'aria-label': 'nouveau' }) : '', el('div', { class: 'fx-foot' }, when(e.at))], { tag: 'article', class: `fx-card fx-c-${e.kind} fx-k-${e.kind} fx-clickable${isNew ? ' is-new' : ''}`, title: 'Clic pour tous les détails',
     onclick: (ev) => { if (!ev.target.closest('button, a, textarea, input, select')) openPreview(e, viewId); },
     'data-group': e.group, 'data-effect': e.id,
     'data-view': isNew ? viewId : null,
@@ -703,7 +707,7 @@ function objectCard(o, actions, viewId, { isNew = false } = {}) {
   const entries = el('ul', { class: 'fx-entries' }, ...ui.pager([...o.entries].reverse(), { key: pagerKeyOf(viewId, `entries:${o.object}`), render: (x) => el('li', { class: x.isObserved ? 'is-observed' : '' },
     el('time', { datetime: x.at }, new Date(x.at).toLocaleString(uiLocale(), { weekday: 'short', hour: '2-digit', minute: '2-digit' })),
     el('span', {}, x.verb, x.isObserved ? ' (observé)' : ''), stateChip(x.state)) }));
-  const node = ui.card([...cardHead({ ...latest, category: o.category }, { verb, title: latest.why && cardTitle(latest) === latest.why ? localized(el('span', { class: 'fx-title' }, latest.why), latest.why) : el('span', { class: 'fx-title' }, cardTitle(latest) || o.title || '') }), entries, el('div', { class: 'fx-foot' }, when(latest.at))], { tag: 'article', class: `fx-card fx-c-${latest.kind ?? first?.kind} fx-k-${latest.kind ?? first?.kind} fx-clickable${isNew ? ' is-new' : ''}`, title: 'Clic pour tous les détails',
+  const node = ui.card([...cardHead({ ...latest, category: o.category }, { verb, title: latest.why && cardTitle(latest) === latest.why ? localized(el('span', { class: 'fx-title' }, latest.why), latest.why) : el('span', { class: 'fx-title' }, cardTitle(latest) || o.title || '') }), cardDraftActions(latest, viewId), entries, el('div', { class: 'fx-foot' }, when(latest.at))], { tag: 'article', class: `fx-card fx-c-${latest.kind ?? first?.kind} fx-k-${latest.kind ?? first?.kind} fx-clickable${isNew ? ' is-new' : ''}`, title: 'Clic pour tous les détails',
     onclick: (ev) => { if (!ev.target.closest('button, a, textarea, input, select')) openPreview(latest, viewId); },
     'data-view': isNew ? viewId : null, 'data-fx-id': isNew ? latest.id : null, 'data-group': latest.group, 'data-effect': latest.id });
   return watchSeen(node, isNew);

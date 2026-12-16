@@ -24,6 +24,8 @@
  "Repo": "Repo",
  " fichiers": " files",
  " globales": " global",
+ " fichier": " file",
+ " globale": " global",
  " repo": " repo",
  " par chemin": " by path",
  "en lisant {}": "reading {}",

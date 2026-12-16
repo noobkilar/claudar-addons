@@ -2,6 +2,7 @@
  "Aucun connecteur annoncé par la session.": "No connector announced by the session.",
  "{} autres connecteurs claude.ai, non connectés": "{} other claude.ai connectors, not connected",
  "Chargement des connecteurs": "Loading connectors",
+ "{} autre connecteur claude.ai, non connecté": "{} other claude.ai connector, not connected",
  "connecté": "connected",
  "échec": "failed",
  "en attente": "pending",

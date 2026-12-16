@@ -731,3 +731,30 @@ test('a Monitor watch and an unrecognised background command are tasks, not effe
 test('a test run is left to Tests', () => {
   assert.deepEqual(effectsOf(call('Bash', { command: 'npm test' }, 'ok')), []);
 });
+
+test('addCommentToJiraIssue is a Jira comment too', () => {
+  const [e] = effectsOf(call('mcp__claude_ai_Atlassian_MCP__addCommentToJiraIssue', { issueIdOrKey: 'ABC-1', commentBody: 'Bonjour' }, 'ok'));
+  assert.deepEqual([e.kind, e.verb, e.text], ['jira', 'commenté', 'Bonjour']);
+});
+
+test('a connector write is named by its tool, not by the whole connector name', () => {
+  const [e] = effectsOf(call('mcp__claude_ai_Google_Calendar__create_event', { summary: 'Standup' }, '{}'));
+  assert.deepEqual([e.verb, e.title], ['create_event', 'Google Calendar › create_event']);
+});
+
+test('the description a connector call sends is its content, not why the session ran it', () => {
+  const [ticket] = effectsOf(call('mcp__claude_ai_Atlassian_MCP__createJiraIssue', { summary: 'Export times out', description: 'Steps to reproduce' }, mcpText({ key: 'ABC-2' })));
+  assert.equal(ticket.why, null);
+  const [command] = effectsOf(call('Bash', { command: 'git push', description: 'Push the branch' }, 'ok'));
+  assert.equal(command.why, 'Push the branch');
+});
+
+test('a deleted draft keeps the recipient of its last write', () => {
+  const file = '/h/.local/state/claudar/drafts/slack/a.md';
+  const actions = effectsOf([
+    ...call('Write', { file_path: file, content: '---\nto: #team\nchannel: C0123456789\n---\nhello\n' }, 'ok'),
+    ...call('Bash', { command: `rm ${file}` }, 'ok'),
+  ]);
+  const gone = actions.find((a) => a.verb === 'supprimé');
+  assert.equal(gone.to, '#team');
+});

@@ -33,7 +33,7 @@ use({
     empty: (content) => node('p', {}, content),
   },
 });
-const { effectsAddon } = await import('../web/effects.js');
+const { effectsAddon, draftButtons, isEditingEffects, cardTitle } = await import('../web/effects.js');
 
 const find = (from, isWanted) => [from, ...(from?.children ?? []).flatMap((c) => find(c, isWanted))].filter((n) => n?.tag && isWanted(n));
 const textOf = (n) => (typeof n === 'string' ? n : (n?.children ?? []).map(textOf).join(''));
@@ -64,4 +64,26 @@ test('a card holds a type, a title, a status and a category, whatever the kind',
   }
   assert.match(textOf(cards[0]), /irréversible/);
   assert.equal(find(cards[0], (n) => /fx-foot/.test(n.attrs.class ?? '')).length, 1);
+});
+
+const draft = { id: 'd1', kind: 'slack_local', text: 'hello', ref: { file: '/h/a.md' } };
+const namesOf = (buttons) => buttons.map((b) => /fx-draft-(send|update|cancel)/.exec(b.attrs.class)[1]);
+
+test('a draft whose send is ordered, or of an unsure session, offers no send', () => {
+  assert.deepEqual(namesOf(draftButtons(draft, 's1')), ['send', 'update', 'cancel']);
+  assert.deepEqual(namesOf(draftButtons({ ...draft, isSending: true }, 's1')), ['update', 'cancel']);
+  assert.deepEqual(namesOf(draftButtons({ ...draft, isUnsure: true }, 's1')), ['update', 'cancel']);
+});
+
+test('a focused box does not hold the repaint, a field being typed in does', () => {
+  const focused = (type) => {
+    const active = { matches: (selector) => (type === 'textarea' ? /textarea/.test(selector) : /input/.test(selector) && !selector.includes(`not([type=${type}])`)) };
+    document.activeElement = active;
+    return isEditingEffects({ contains: () => true });
+  };
+  assert.deepEqual(['textarea', 'text', 'checkbox', 'radio'].map(focused), [true, true, false, false]);
+});
+
+test('a deleted draft with no recipient is titled by its file', () => {
+  assert.equal(cardTitle({ kind: 'slack_local', verb: 'supprimé', title: null, ref: { file: '/h/claudar/drafts/slack/release-note.md' } }), 'release-note');
 });

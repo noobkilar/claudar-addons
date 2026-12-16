@@ -101,7 +101,7 @@ function gmailEffect(tool, input, json, base) {
   return null;
 }
 
-const JIRA_ACTIONS = { createJiraIssue: 'created', editJiraIssue: 'edited', transitionJiraIssue: 'transitioned', addOrEditJiraIssueComment: 'commented' };
+const JIRA_ACTIONS = { createJiraIssue: 'created', editJiraIssue: 'edited', transitionJiraIssue: 'transitioned', addOrEditJiraIssueComment: 'commented', addCommentToJiraIssue: 'commented' };
 
 function jiraAction(tool, input, json, base) {
   const what = JIRA_ACTIONS[tool];
@@ -443,7 +443,7 @@ function verbOf(e) {
       const program = e.action.replace(/^[\s(|]+/, '').replace(/^(\w+=\S*\s+)+/, '');
       return /^(git \w+|docker compose \w+|\S+)/.exec(program)?.[1] ?? e.action;
     }
-    default: return /__(\w+)$/.exec(e.call?.name ?? '')?.[1] ?? 'écrit';
+    default: return e.call?.name?.split('__').pop() || 'écrit';
   }
 }
 
@@ -462,6 +462,9 @@ function joinSendsToDrafts(effects) {
     const written = effects[lastWrite.get(e.ref.file)];
     e.kind = written.kind;
     Object.assign(e.ref, { ...written.ref, ...e.ref });
+    e.to ||= written.to;
+    // A shell `rm` has only the call's description as title.
+    e.title = written.title || e.title;
     for (let j = i - 1; j > lastWrite.get(e.ref.file); j--) {
       if (sentFrom(written)(effects[j]) && !effects[j].sentFrom) { effects[j].sentFrom = e.ref.file; effects[j].object = e.object; break; }
     }
@@ -585,7 +588,8 @@ function aboutCall(use, result, cwd) {
   const input = use.input ?? {};
   const isShell = use.name === 'Bash';
   const output = isShell || result?.is_error ? textOf(result?.content).split('\n').map((l) => l.trimEnd()).filter((l) => l && !HARNESS_NOTE.test(l)).slice(-3).join('\n') : '';
-  return { why: input.description ?? null, folder: isShell && cwd ? cwd.replace(homedir(), '~') : null, output: clip(output, 400) || null, detail: isShell ? null : detailOf(use.name, input) };
+  // A connector's `description` argument is content it sends, not the session's reason.
+  return { why: use.name.startsWith('mcp__') ? null : input.description ?? null, folder: isShell && cwd ? cwd.replace(homedir(), '~') : null, output: clip(output, 400) || null, detail: isShell ? null : detailOf(use.name, input) };
 }
 
 export function effectsOf(lines, { titleOfFile = htmlTitleOf, knownNames = null } = {}) {
@@ -699,7 +703,7 @@ export function draftPrompt(effect, { action, text }) {
     const how = /(^|\s)@\p{L}/u.test(body)
       ? 'with contentFormat: html, the text as written but each @Name as a mention node, <span data-type="mention" data-user-id="<accountId>">@Name</span>, the account id from lookupJiraAccountId (through executeRead). A name with no single Atlassian account: do not post, say which one'
       : '(plain text, French as written)';
-    return `${order}\n\nPost this comment on ${effect.ref.key} with addOrEditJiraIssueComment ${how}, then delete the draft file: rm '${effect.ref.file}'\n\n${fenced(body)}`;
+    return `${order}\n\nPost this comment on ${effect.ref.key} with addOrEditJiraIssueComment (or addCommentToJiraIssue, whichever the connector has) ${how}, then delete the draft file: rm '${effect.ref.file}'\n\n${fenced(body)}`;
   }
   if (effect.kind === 'gmail_local') {
     if (action !== 'send') throw Object.assign(new Error('a claudar Gmail draft is updated by Claudar itself'), { code: 'bad_action' });

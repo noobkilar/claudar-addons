@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { repoOf, ruleName, ruleWhyText, rulesSummaryOf, grouped } from '../web/lib.js';
+import register from '../web.js';
 
 const manifest = JSON.parse(readFileSync(new URL('../addon.json', import.meta.url), 'utf8'));
 const profile = { worktreeRoots: ['/home/dev/work/acme', '/home/dev/work/infra'] };
@@ -50,4 +51,14 @@ test('the manifest names a live session panel and ships its dictionary', () => {
   assert.deepEqual([manifest.id, manifest.scope, manifest.i18n], ['rules', 'session', 'web/i18n.en.json']);
   const own = JSON.parse(readFileSync(new URL('../web/i18n.en.json', import.meta.url), 'utf8'));
   for (const [fr, en] of Object.entries(own)) assert.equal((fr.match(/\{\}/g) ?? []).length, (en.match(/\{-?\}/g) ?? []).length, fr);
+});
+
+const el = (tag, attrs = {}, ...children) => ({ tag, attrs, children: children.flat() });
+const textOf = (n) => (typeof n === 'string' ? n : (n?.children ?? []).map(textOf).join(''));
+
+test('one rule of a kind reads in the singular', () => {
+  const ui = { chip: (c) => el('span', {}, c), empty: (c) => el('p', {}, c), pager: (items, { render }) => items.map(render) };
+  const drawn = register({ el, ui, profile: () => profile, locale: () => 'fr', view: () => ({ rules: [{ at: '1', path: '/h/.claude/rules/a.md', type: 'User', why: { kind: 'start' } }] }) }).render();
+  const summary = textOf(drawn.children[0]);
+  assert.match(summary, /^1 fichier1 globale0 repo0 par chemin$/);
 });

@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
 import { createDraftTrace, draftWritesInBash } from '../server/drafttrace.mjs';
+import { draftsWrittenBy } from '../server/draftclaims.mjs';
 
 const root = () => {
   const home = mkdtempSync(join(tmpdir(), 'drafttrace-'));
@@ -136,7 +137,7 @@ test('a draft written after a cd into drafts/ is an action of the session, and a
 
 test('a file no transcript claims is journalled for the session the host names, and stays with it', async () => {
   const { dir, journal } = root();
-  const trace = createDraftTrace({ dir, journal, attribute: () => 'S1' });
+  const trace = createDraftTrace({ dir, journal, attribute: () => ({ sessionId: 'S1' }) });
   trace.start();
   const file = join(dir, 'slack/C0123456789-y.md');
   const settle = () => new Promise((r) => setTimeout(r, 150));
@@ -147,4 +148,72 @@ test('a file no transcript claims is journalled for the session the host names, 
   assert.deepEqual(trace.entries().map((e) => [e.event, e.sessionId]), [['created', 'S1'], ['written', 'S1'], ['deleted', 'S1']]);
   assert.equal(trace.eventsFor([], ['S1']).length, 3, 'the session sees it');
   assert.equal(trace.eventsFor([], ['S2']).length, 0, 'another session does not');
+});
+
+const claim = (sessionId, path, t) => ({ sessionId, path, at: at(t) });
+
+test('a journalled guess gives way to the session whose own tool call wrote the file', () => {
+  const { dir, journal } = root();
+  const file = join(dir, 'slack/C0123456789-x.md');
+  let claims = [];
+  const trace = createDraftTrace({ dir, journal, now: () => new Date(at(1)), claims: () => claims });
+  trace.record({ path: file, event: 'created', content: slackDraft, sessionId: 'B' });
+  assert.equal(trace.eventsFor([], ['B']).length, 1, 'no evidence: the guess holds');
+  claims = [claim('A', file, 0)];
+  assert.deepEqual(trace.eventsFor([], ['B']), []);
+  assert.equal(trace.eventsFor([], ['A']).length, 1);
+});
+
+test('the draft stays with the session that created it, and an old write claims nothing', () => {
+  const { dir, journal } = root();
+  const file = join(dir, 'slack/C0123456789-x.md');
+  let t = 3601;
+  let claims = [claim('A', file, 0)];
+  const trace = createDraftTrace({ dir, journal, now: () => new Date(at(t)), claims: () => claims });
+  trace.record({ path: file, event: 'created', content: slackDraft, sessionId: 'B' });
+  assert.equal(trace.eventsFor([], ['B']).length, 1, 'a write an hour earlier is another draft');
+  claims = [claim('A', file, 3600), claim('B', file, 3650)];
+  t = 3651; trace.record({ path: file, event: 'written', content: `${slackDraft}plus\n`, sessionId: 'B' });
+  assert.deepEqual(trace.eventsFor([], ['B']), []);
+});
+
+test('an ambiguous guess is marked unsure, the session that wrote it is not', () => {
+  const { dir, journal } = root();
+  const file = join(dir, 'slack/C0123456789-x.md');
+  let claims = [];
+  const trace = createDraftTrace({ dir, journal, now: () => new Date(at(1)), claims: () => claims });
+  trace.record({ path: file, event: 'created', content: slackDraft, sessionId: 'B', isAmbiguous: true });
+  assert.equal(trace.eventsFor([], ['B'])[0].isUnsure, true);
+  claims = [claim('B', file, 0)];
+  assert.equal(trace.eventsFor([], ['B'])[0].isUnsure, undefined);
+});
+
+test('the watcher journals the session that claims the file, over the guess', async () => {
+  const { dir, journal } = root();
+  const file = join(dir, 'slack/C0123456789-z.md');
+  const trace = createDraftTrace({ dir, journal, attribute: () => ({ sessionId: 'B', isAmbiguous: true }), claims: () => [{ sessionId: 'A', path: file, at: new Date().toISOString() }] });
+  trace.start();
+  writeFileSync(file, slackDraft); await new Promise((r) => setTimeout(r, 150));
+  trace.stop();
+  assert.deepEqual(trace.entries().map((e) => [e.sessionId, e.isAmbiguous]), [['A', undefined]]);
+});
+
+test('every way a tool call writes a draft file is read as a claim', () => {
+  const D = '/h/.local/state/claudar/drafts';
+  const bashIn = (command, cwd) => draftsWrittenBy({ name: 'Bash', input: { command } }, cwd);
+  const file = `${D}/slack/a.md`;
+  assert.deepEqual(draftsWrittenBy({ name: 'Write', input: { file_path: file } }), [file]);
+  for (const command of [
+    `cat > ${file} <<'EOF'\nx\nEOF`,
+    `cat <<'EOF' > ${file}\nx\nEOF`,
+    `printf 'x' > ${file}`,
+    `echo x >> "${file}"`,
+    `echo x | tee ${file} >/dev/null`,
+    `cd ${D} && cd slack && echo x > a.md`,
+    `D=${D}/slack; echo x > "$D/a.md"`,
+    `cp /tmp/x.md ${file}`,
+    `mv /tmp/x.md ${file}`,
+  ]) assert.deepEqual(bashIn(command), [file], command);
+  assert.deepEqual(bashIn('echo x > a.md', `${D}/slack`), [file]);
+  for (const command of [`cat ${file}`, `rm ${file}`, `cp ${file} /tmp/x.md`, `echo 'echo x > ${file}'`]) assert.deepEqual(bashIn(command), [], command);
 });

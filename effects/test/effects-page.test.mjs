@@ -10,11 +10,13 @@ globalThis.Node = class {};
 globalThis.document = { createElement: (tag) => ({ ...node(tag), addEventListener() {}, append(...c) { this.children.push(...c); } }), addEventListener() {}, querySelectorAll: () => [], documentElement: { lang: 'fr' }, createElementNS: () => node('svg') };
 globalThis.requestAnimationFrame = () => {};
 
+const latestDraftIds = [];
+let shownViewId = 's1';
 const actions = Array.from({ length: 120 }, (_, i) => ({ id: `e${i}`, at: '2026-12-01T10:00:00Z', kind: 'machine', verb: 'lancé', group: 'machine', category: 'Poste', object: `machine:${i}`, title: `Commande ${i}` }));
 use({
   el: node,
-  api: { get: async (path) => ({ ok: true, data: path.startsWith('/effects') ? { actions } : {} }), post: async () => ({ ok: true }) },
-  viewId: () => 's1',
+  api: { get: async (path) => ({ ok: true, data: path.startsWith('/effects') ? { actions, latestDraftIds } : {} }), post: async () => ({ ok: true }) },
+  viewId: () => shownViewId,
   isOn: () => true,
   setBadge() {},
   relativeTime: () => '',
@@ -73,6 +75,19 @@ test('a draft whose send is ordered, or of an unsure session, offers no send', (
   assert.deepEqual(namesOf(draftButtons(draft, 's1')), ['send', 'update', 'cancel']);
   assert.deepEqual(namesOf(draftButtons({ ...draft, isSending: true }, 's1')), ['update', 'cancel']);
   assert.deepEqual(namesOf(draftButtons({ ...draft, isUnsure: true }, 's1')), ['update', 'cancel']);
+});
+
+test('the card of an open draft carries its gestures, a past version and a send carry none', async () => {
+  const at = '2026-12-01T10:00:00Z';
+  const of = (id, rest) => ({ id, at, kind: 'slack_local', verb: 'brouillon', group: 'seen/drafts', category: 'Brouillons', object: `draft:${id}`, text: 'hello', to: '#team', ref: { file: `/h/${id}.md` }, scopes: [], ...rest });
+  actions.splice(0, actions.length, of('open'), of('ordered', { isSending: true }), of('old'), of('there', { kind: 'slack_draft' }), of('sent', { kind: 'slack_message', group: 'seen/messages' }));
+  latestDraftIds.splice(0, latestDraftIds.length, 'open', 'ordered', 'there');
+  // A view keeps its load for a minute: only another one reads the new drafts.
+  shownViewId = 's2';
+  effectsAddon();
+  await new Promise((resolve) => setImmediate(resolve));
+  const gestures = find(effectsAddon(), (n) => n.tag === 'article').map((c) => [c.attrs['data-effect'], find(c, (n) => n.tag === 'button').map((b) => /fx-draft-(send|edit|update|cancel)/.exec(b.attrs.class)[1])]);
+  assert.deepEqual(gestures, [['open', ['send', 'edit', 'cancel']], ['ordered', ['edit', 'cancel']], ['old', []], ['there', ['cancel']], ['sent', []]]);
 });
 
 test('a focused box does not hold the repaint, a field being typed in does', () => {

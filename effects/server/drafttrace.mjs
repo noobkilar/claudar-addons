@@ -1,4 +1,4 @@
-import { watch, readFileSync, writeFileSync, appendFileSync, existsSync } from 'node:fs';
+import { watch, readFileSync, writeFileSync, appendFileSync, existsSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { localDraftEffect, objectOf, draftDeletionsOf, expandHome } from './effects.mjs';
 import { groupOf, groupTitleOf } from './groups.mjs';
@@ -85,8 +85,9 @@ function livesOf(journalled) {
   });
 }
 
+const isSameVersion = (onDisk, draft) => onDisk.text === draft.text && Object.entries(onDisk.ref).every(([key, value]) => JSON.stringify(draft.ref[key]) === JSON.stringify(value));
+
 export function createDraftTrace({ dir, journal, now = () => new Date(), attribute = () => null, claims = () => [] }) {
-  let watcher = null;
   // The last event per file, shared by record() and the watcher: Claudar's own write is journalled
   // once, with its session, and the watcher then sees nothing new.
   const last = new Map();
@@ -94,13 +95,26 @@ export function createDraftTrace({ dir, journal, now = () => new Date(), attribu
     if (!existsSync(journal)) return [];
     return readFileSync(journal, 'utf8').split('\n').filter(Boolean).flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } });
   };
-  const record = ({ path, event, content, sessionId, isAmbiguous }) => {
-    const entry = { at: now().toISOString(), path, event, ...(event !== 'deleted' ? { content } : {}), ...(sessionId ? { sessionId } : {}), ...(isAmbiguous ? { isAmbiguous } : {}) };
+  const record = ({ path, event, content, sessionId, isAmbiguous, at = now().toISOString() }) => {
+    const entry = { at, path, event, ...(event !== 'deleted' ? { content } : {}), ...(sessionId ? { sessionId } : {}), ...(isAmbiguous ? { isAmbiguous } : {}) };
     appendFileSync(journal, `${JSON.stringify(entry)}\n`);
     const prev = last.get(path);
     last.set(path, { ...entry, bornAt: prev && prev.event !== 'deleted' ? prev.bornAt ?? prev.at : entry.at });
     return entry;
   };
+
+  // A version of an open draft the watcher never saw (Claudar was down, an event was lost) is
+  // journalled when the draft is read, so the card never shows, or sends, an older text.
+  const catchUp = (drafts, sessionId) => drafts.filter((draft) => {
+    const path = draft.ref?.file;
+    if (!DRAFT_PATH.test(path ?? '') || !existsSync(path)) return false;
+    const content = readFileSync(path, 'utf8');
+    const onDisk = localDraftEffect(path, content, {});
+    if (!onDisk || isSameVersion(onDisk, draft)) return false;
+    const at = new Date(Math.max(statSync(path).mtimeMs, Date.parse(draft.at) + 1 || 0)).toISOString();
+    record({ path, event: 'written', content, sessionId, isAmbiguous: draft.isUnsure, at });
+    return true;
+  }).length > 0;
 
   // Evidence first, then what the file already had, and only for a new file a guess.
   const ownerOf = (path, prev) => {
@@ -159,40 +173,64 @@ export function createDraftTrace({ dir, journal, now = () => new Date(), attribu
   };
 
   // The watcher is a convenience: when it cannot run (no drafts/ yet, inotify exhausted) or dies, the
-  // Bash backfill still sees the drafts, and it tries again a minute later.
+  // Bash backfill still sees the drafts, and it tries again a minute later. One watcher per folder:
+  // on Linux a recursive one follows each file's inode and goes deaf once a rename replaces it.
   const RETRY_MS = 60_000;
   let retry = null;
-  const start = () => {
+  const watchers = new Map();
+  const timers = new Map();
+  const stop = () => {
+    clearTimeout(retry);
+    retry = null;
+    for (const timer of timers.values()) clearTimeout(timer);
+    timers.clear();
+    for (const watcher of watchers.values()) watcher.close();
+    watchers.clear();
+  };
+  const again = (err) => {
+    process.emitWarning(`claudar drafts watcher stopped (${err.message}); retrying in a minute`);
+    stop();
+    retry = setTimeout(start, RETRY_MS);
+    retry.unref?.();
+  };
+  const settle = (path) => {
+    timers.delete(path);
+    const prev = last.get(path);
+    const isKnown = prev && prev.event !== 'deleted';
+    if (!existsSync(path)) { if (isKnown) record({ path, event: 'deleted', sessionId: prev.sessionId, isAmbiguous: prev.isAmbiguous }); return; }
+    const content = readFileSync(path, 'utf8');
+    if (isKnown && prev.content === content) return;
+    record({ path, event: isKnown ? 'written' : 'created', content, ...ownerOf(path, isKnown ? prev : null) });
+  };
+  const touched = (path) => {
+    if (!DRAFT_PATH.test(path)) return;
+    clearTimeout(timers.get(path));
+    timers.set(path, setTimeout(() => settle(path), 40));
+  };
+  const watchFolder = (folder, onName) => {
+    watchers.get(folder)?.close();
+    const watcher = watch(folder, (type, name) => onName(type, String(name ?? '')));
+    watcher.on('error', again);
+    watchers.set(folder, watcher);
+  };
+  const watchDrafts = (folder) => watchFolder(folder, (_type, name) => touched(join(folder, name)));
+  // A folder made after the start: the files already in it came before its watcher.
+  const folderChanged = (name) => {
+    const folder = join(dir, name);
+    if (!Object.hasOwn(KIND_BY_DIR, name)) return;
+    if (!existsSync(folder)) { watchers.get(folder)?.close(); watchers.delete(folder); return; }
+    watchDrafts(folder);
+    for (const file of readdirSync(folder)) touched(join(folder, file));
+  };
+  function start() {
     const all = entries();
     const lives = livesOf(all);
     all.forEach((e, i) => last.set(e.path, { ...e, bornAt: new Date(lives[i].born).toISOString() }));
-    const timers = new Map();
-    const again = (err) => {
-      process.emitWarning(`claudar drafts watcher stopped (${err.message}); retrying in a minute`);
-      watcher?.close();
-      watcher = null;
-      retry = setTimeout(start, RETRY_MS);
-      retry.unref?.();
-    };
     try {
-      watcher = watch(dir, { recursive: true }, (_type, name) => {
-      const path = join(dir, String(name ?? ''));
-      if (!DRAFT_PATH.test(path)) return;
-      clearTimeout(timers.get(path));
-      timers.set(path, setTimeout(() => {
-        timers.delete(path);
-        const prev = last.get(path);
-        const isKnown = prev && prev.event !== 'deleted';
-        if (!existsSync(path)) { if (isKnown) record({ path, event: 'deleted', sessionId: prev.sessionId, isAmbiguous: prev.isAmbiguous }); return; }
-        const content = readFileSync(path, 'utf8');
-        if (isKnown && prev.content === content) return;
-        record({ path, event: isKnown ? 'written' : 'created', content, ...ownerOf(path, isKnown ? prev : null) });
-      }, 40));
-      });
-      watcher.on('error', again);
+      watchFolder(dir, (type, name) => { if (type === 'rename') { try { folderChanged(name); } catch (err) { again(err); } } });
+      for (const name of Object.keys(KIND_BY_DIR)) if (existsSync(join(dir, name))) watchDrafts(join(dir, name));
     } catch (err) { again(err); }
-  };
-  const stop = () => { clearTimeout(retry); retry = null; watcher?.close(); watcher = null; };
+  }
 
-  return { start, stop, record, eventsFor, prune, entries };
+  return { start, stop, record, catchUp, eventsFor, prune, entries };
 }

@@ -4,7 +4,7 @@ import './effects-core.mjs';
 await import(host('test/team-profile.mjs'));
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, renameSync, rmSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
@@ -109,6 +109,44 @@ test('the watcher journals a file created, rewritten and removed', async () => {
   rmSync(file); await settle();
   trace.stop();
   assert.deepEqual(trace.entries().map((e) => e.event), ['created', 'written', 'deleted']);
+});
+
+test('a file replaced by a rename stays watched, and so does a folder created later', async (t) => {
+  const { dir, journal } = root();
+  const trace = createDraftTrace({ dir, journal });
+  trace.start();
+  t.after(() => trace.stop());
+  const settle = () => new Promise((r) => setTimeout(r, 150));
+  const replace = (file, content) => { writeFileSync(`${file}.tmp`, content); renameSync(`${file}.tmp`, file); };
+  const file = join(dir, 'slack/x.md');
+  for (const content of ['a', 'b', 'c']) { replace(file, content); await settle(); }
+  writeFileSync(file, 'd'); await settle();
+  mkdirSync(join(dir, 'github'));
+  writeFileSync(join(dir, 'github/y.md'), 'a'); await settle();
+  replace(join(dir, 'github/y.md'), 'b'); await settle();
+  const seen = (path) => trace.entries().filter((e) => e.path === path).map((e) => e.content);
+  assert.deepEqual(seen(file), ['a', 'b', 'c', 'd']);
+  assert.deepEqual(seen(join(dir, 'github/y.md')), ['a', 'b']);
+});
+
+test('a version of an open draft the watcher missed is journalled when the draft is read', () => {
+  const { dir, journal } = root();
+  const file = join(dir, 'slack/x.md');
+  const trace = createDraftTrace({ dir, journal });
+  writeFileSync(file, slackDraft);
+  trace.record({ path: file, event: 'created', content: slackDraft, sessionId: 'S' });
+  const [draft] = trace.eventsFor([], ['S']);
+  assert.equal(trace.catchUp([draft], 'S'), false, 'an unchanged file adds nothing');
+  const changed = slackDraft.replace('salut', 'bonjour');
+  const writtenAt = new Date(Date.now() + 60_000);
+  writeFileSync(file, changed);
+  utimesSync(file, writtenAt, writtenAt);
+  assert.equal(trace.catchUp([draft], 'S'), true);
+  const latest = trace.eventsFor([], ['S']).at(-1);
+  assert.deepEqual([latest.text, latest.verb, latest.at], ['bonjour\n', 'réécrit', writtenAt.toISOString()]);
+  assert.equal(trace.catchUp([latest], 'S'), false);
+  rmSync(file);
+  assert.equal(trace.catchUp([latest], 'S'), false);
 });
 
 test('a watcher that cannot start leaves Claudar running', () => {

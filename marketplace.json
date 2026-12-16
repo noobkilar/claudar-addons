@@ -88,6 +88,13 @@
       "description": "Comment faire coûter moins cher la session : contexte, cache, jours.",
       "path": "advice",
       "scope": "session"
+    },
+    {
+      "id": "connectors",
+      "name": "Connecteurs",
+      "description": "Les connecteurs MCP actifs dans la session, et ceux en échec.",
+      "path": "connectors",
+      "scope": "session"
     }
   ]
 }

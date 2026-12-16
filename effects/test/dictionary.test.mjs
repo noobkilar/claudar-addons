@@ -21,3 +21,19 @@ test('every entry of the dictionary is translated and keeps its slots', () => {
     assert.equal((fr.match(/\{\}/g) ?? []).length, (en.match(/\{-?\}/g) ?? []).length, fr);
   }
 });
+
+test('the drafts group, the send toasts and the stale card refusal read in English', () => {
+  const texts = [
+    'Brouillons',
+    'le brouillon a changé depuis, relis la nouvelle version',
+    'Demande transmise à la session : elle envoie le message.',
+    'Demande transmise à la session : le message partira à la fin de son tour.',
+    'Demande transmise à la session : le message partira quand le brouillon du terminal sera envoyé ou effacé.',
+    'Modifier le texte',
+  ];
+  const sources = ['effects.js', 'groups.js'].map((name) => readFileSync(new URL(`../web/${name}`, import.meta.url), 'utf8')).join('\n');
+  for (const text of texts) {
+    assert.ok(sources.includes(text), `no longer in the page: ${text}`);
+    assert.notEqual(t(text), text, text);
+  }
+});

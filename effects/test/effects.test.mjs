@@ -371,14 +371,14 @@ test('a Gmail draft deleted after its send leaves the sent mail only', () => {
 
 test('a Slack id the session already resolved shows as a name, the id kept for the tooltip', () => {
   const lines = [
-    ...call('mcp__claude_ai_Slack__slack_read_user_profile', { user_id: 'U06QLCNTTQU' }, mcpText({ result: 'ada.b (Ada B.)\nAcme\n' })),
-    ...call('mcp__claude_ai_Slack__slack_search_channels', { query: 'mep' }, mcpText({ results: '## Channels (1 results)\n1. #mep (C0AG9C60G2Y) - public_channel' })),
-    ...call('mcp__claude_ai_Slack__slack_send_message', { channel_id: 'U06QLCNTTQU', message: 'salut' }, mcpText({ message_link: 'x' })),
-    ...call('mcp__claude_ai_Slack__slack_send_message', { channel_id: 'C0AG9C60G2Y', message: 'go' }, mcpText({ message_link: 'y' })),
+    ...call('mcp__claude_ai_Slack__slack_read_user_profile', { user_id: 'U0000000ADA' }, mcpText({ result: 'ada.b (Ada B.)\nAcme\n' })),
+    ...call('mcp__claude_ai_Slack__slack_search_channels', { query: 'mep' }, mcpText({ results: '## Channels (1 results)\n1. #mep (C0000000MEP) - public_channel' })),
+    ...call('mcp__claude_ai_Slack__slack_send_message', { channel_id: 'U0000000ADA', message: 'salut' }, mcpText({ message_link: 'x' })),
+    ...call('mcp__claude_ai_Slack__slack_send_message', { channel_id: 'C0000000MEP', message: 'go' }, mcpText({ message_link: 'y' })),
     ...call('mcp__claude_ai_Slack__slack_send_message', { channel_id: 'C0UNKNOWN99', message: 'hm' }, mcpText({ message_link: 'z' })),
   ];
   const out = effectsOf(lines).filter((e) => e.kind === 'slack_message');
-  assert.deepEqual(out.map((e) => [e.to, e.toId]), [['Ada B.', 'U06QLCNTTQU'], ['#mep', 'C0AG9C60G2Y'], ['C0UNKNOWN99', 'C0UNKNOWN99']]);
+  assert.deepEqual(out.map((e) => [e.to, e.toId]), [['Ada B.', 'U0000000ADA'], ['#mep', 'C0000000MEP'], ['C0UNKNOWN99', 'C0UNKNOWN99']]);
 });
 
 test('draftPrompt: cancelling a Gmail draft orders delete_draft and nothing else', () => {
@@ -391,9 +391,9 @@ test('draftPrompt: cancelling a Gmail draft orders delete_draft and nothing else
 import { slackDraftOf } from '../server/effects.mjs';
 
 test('a Slack draft can be a claudar file: its header names the recipient, nothing is in Slack', () => {
-  const file = '/home/x/.local/state/claudar/drafts/slack/U06QG2CDCF5-reprise.md';
-  const content = '---\nto: Grace\nchannel: U06QG2CDCF5\nthread_ts: 1733760000.123456\n---\nmise à jour\nABC-9362 part jeudi\n';
-  assert.deepEqual(slackDraftOf(file, content), { to: 'Grace', channelId: 'U06QG2CDCF5', threadTs: '1733760000.123456', text: 'mise à jour\nABC-9362 part jeudi\n' });
+  const file = '/home/x/.local/state/claudar/drafts/slack/U0000000GRA-reprise.md';
+  const content = '---\nto: Grace\nchannel: U0000000GRA\nthread_ts: 1733760000.123456\n---\nmise à jour\nABC-1234 part jeudi\n';
+  assert.deepEqual(slackDraftOf(file, content), { to: 'Grace', channelId: 'U0000000GRA', threadTs: '1733760000.123456', text: 'mise à jour\nABC-1234 part jeudi\n' });
   assert.equal(slackDraftOf('/home/x/notes/a.md', content), null);
   assert.equal(slackDraftOf(file, 'no header'), null, 'a file with no channel is not a draft');
   const lines = [
@@ -403,9 +403,9 @@ test('a Slack draft can be a claudar file: its header names the recipient, nothi
   const [, d] = effectsOf(lines);
   assert.equal(d.kind, 'slack_local');
   assert.equal(d.to, 'Grace');
-  assert.equal(d.text, 'mise à jour\nABC-9362 part jeudi\n');
-  assert.deepEqual(d.ref, { file, channelId: 'U06QG2CDCF5', threadTs: '1733760000.123456' });
-  const sent = effectsOf([...lines, ...call('mcp__claude_ai_Slack__slack_send_message', { channel_id: 'U06QG2CDCF5', message: 'mise à jour' }, mcpText({ message_link: 'https://x' })),
+  assert.equal(d.text, 'mise à jour\nABC-1234 part jeudi\n');
+  assert.deepEqual(d.ref, { file, channelId: 'U0000000GRA', threadTs: '1733760000.123456' });
+  const sent = effectsOf([...lines, ...call('mcp__claude_ai_Slack__slack_send_message', { channel_id: 'U0000000GRA', message: 'mise à jour' }, mcpText({ message_link: 'https://x' })),
     ...call('Bash', { command: `rm '${file}'` }, '')]);
   assert.equal(sent.find((e) => e.kind === 'slack_message').object, `draft:${file}`);
 });
@@ -513,11 +513,11 @@ test('a channel only posted to gets the name another session saw, and names seen
   const { createSlackNames } = await import('../server/slacknames.mjs');
   const file = join(mkdtempSync(join(tmpdir(), 'names-')), 'slack-names.json');
   const seen = createSlackNames({ file });
-  effectsOf(call('mcp__claude_ai_Slack__slack_search_channels', { query: 'alert' }, mcpText({ results: '#ci-alerts (C0CQ5N18NDB)' })), { knownNames: seen });
+  effectsOf(call('mcp__claude_ai_Slack__slack_search_channels', { query: 'alert' }, mcpText({ results: '#ci-alerts (C0000000DEV)' })), { knownNames: seen });
   const later = createSlackNames({ file });
-  const [e] = effectsOf(call('mcp__claude_ai_Slack__slack_send_message', { channel_id: 'C0CQ5N18NDB', message: 'rien de nouveau' }, mcpText({ message_link: 'x' })), { knownNames: later });
+  const [e] = effectsOf(call('mcp__claude_ai_Slack__slack_send_message', { channel_id: 'C0000000DEV', message: 'rien de nouveau' }, mcpText({ message_link: 'x' })), { knownNames: later });
   assert.equal(e.to, '#ci-alerts');
-  assert.equal(e.toId, 'C0CQ5N18NDB');
+  assert.equal(e.toId, 'C0000000DEV');
   const [unknown] = effectsOf(call('mcp__claude_ai_Slack__slack_send_message', { channel_id: 'C0000000XYZ', message: 'x' }, mcpText({ message_link: 'x' })), { knownNames: later });
   assert.equal(unknown.to, 'C0000000XYZ');
 });

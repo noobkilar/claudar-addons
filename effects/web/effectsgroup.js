@@ -62,6 +62,12 @@ export const hiddenKeysOf = (remembered, defaults = []) => remembered ?? default
 
 export const shownActions = (list, hidden) => list.filter((e) => !hidden.includes(e.group));
 
+// An open draft has one card, on its latest text: its earlier versions are not listed.
+export const withoutEarlierDrafts = (list, latestIds, isDraft) => {
+  const openObjects = new Set(list.filter((e) => latestIds.has(e.id)).map((e) => e.object));
+  return list.filter((e) => latestIds.has(e.id) || !isDraft(e) || !openObjects.has(e.object));
+};
+
 // The browser remembers `cap` seen ids: an effect older than that many would stay unseen forever.
 export const unseenOf = (list, seenIds, cap) => {
   const seen = new Set(seenIds);

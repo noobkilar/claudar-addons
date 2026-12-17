@@ -1,5 +1,5 @@
 import { el, toast, skeleton, isOn, relativeTime, translateAll, slackMrkdwn, webProfile, slackAppLink, markdown, createForges, signOf, uiLocale, readerShell, recallUi, rememberUi, explainCall, setBadge, api, currentViewId, ui } from './core.js';
-import { groupByObject, filterByCategory, sectionsByCategory, forgeWordsOf, isInEffectGroup, worktreeTitle, hiddenKeysOf, shownActions, EFFECT_GROUPS, needsTranslation, ruleNotice, ruleDestination, unseenOf } from './effectsgroup.js';
+import { groupByObject, filterByCategory, sectionsByCategory, forgeWordsOf, isInEffectGroup, worktreeTitle, hiddenKeysOf, shownActions, withoutEarlierDrafts, EFFECT_GROUPS, needsTranslation, ruleNotice, ruleDestination, unseenOf } from './effectsgroup.js';
 import { TOPS, groupTitleOf } from './groups.js';
 import { repoHooksBlock } from './repohooks.js';
 
@@ -70,7 +70,7 @@ function markSeenInPlace(card) {
 function updateEffectsBadge() {
   const viewId = currentViewId();
   const view = viewId ? effectViews.get(viewId) : null;
-  setBadge(view?.list ? unseenIdsOf(viewId, shownActions(view.list, hiddenOf(view))).size : 0);
+  setBadge(view?.list ? unseenIdsOf(viewId, shownActions(listedOf(view), hiddenOf(view))).size : 0);
 }
 const seenObserver = typeof IntersectionObserver === 'function' ? new IntersectionObserver((entries) => {
   for (const entry of entries) {
@@ -152,6 +152,7 @@ async function loadEffects(viewId) {
     view.latest = new Set(res.data?.latestDraftIds ?? []);
     view.at = Date.now();
     view.hasFailed = false;
+    refreshOpenPreview(viewId);
     if (isSame) return;
   } catch (e) {
     if (isFirst) {
@@ -263,6 +264,8 @@ const isDraftKind = (kind) => ['slack_draft', 'gmail_draft', 'jira_draft', 'tick
 const isConnectorDraft = (e) => e.kind === 'slack_draft' || e.kind === 'gmail_draft';
 // Only the latest version of a draft still open carries the gestures: the server says which.
 const isLatestDraft = (e, viewId) => effectsViewOf(viewId).latest?.has(e.id) && !e.isCancelled;
+// « Regrouper » keeps every version in an object's history; the flat list keeps the latest of an open draft.
+const listedOf = (view) => (recallUi(GROUPED_KEY, false) ? view.list : withoutEarlierDrafts(view.list, view.latest, (e) => isDraftKind(e.kind)));
 const draftTextOf = (e, viewId) => effectsViewOf(viewId).drafts.get(e.id) ?? e.text ?? '';
 
 // Send, update and cancel act on the text as edited, in the card or in the preview.
@@ -384,15 +387,29 @@ function outsideLinkOf(e) {
 const outsideNameOf = (e) => (e.kind === 'mr' || e.kind === 'ticket_draft' ? kindLabelOf(e) : OUTSIDE_NAME[e.kind]);
 const OUTSIDE_NAME = { slack_local: 'Slack', slack_draft: 'Slack', slack_message: 'Slack', gmail_draft: 'Gmail', gmail_sent: 'Gmail', jira: 'Jira', jira_draft: 'Jira', artifact: 'claude.ai', other: 'le service' };
 
+let openedPreview = null;
+
+// A rewrite while the preview is open: it moves to the new version, and keeps the text being edited.
+function refreshOpenPreview(viewId) {
+  const open = openedPreview;
+  if (!open || open.viewId !== viewId || !document.getElementById('reader-dialog')?.open) return;
+  const view = effectsViewOf(viewId);
+  const latest = view.list.find((a) => a.object === open.object && view.latest.has(a.id));
+  if (!latest || latest.id === open.id) return;
+  if (view.drafts.has(open.id)) { view.drafts.set(latest.id, view.drafts.get(open.id)); view.drafts.delete(open.id); }
+  openPreview(latest, viewId, { isEditing: open.isEditing });
+}
+
 // The preview: what the action did, sized to its content, with the card's own gestures.
 function openPreview(e, viewId, { isEditing = false } = {}) {
+  openedPreview = { viewId, id: e.id, object: e.object, isEditing };
   const isOpen = isDraftKind(e.kind) && !isConnectorDraft(e) && isLatestDraft(e, viewId);
   const text = draftTextOf(e, viewId);
   const body = readerShell({
     glyph: READER_GLYPH[e.kind] ?? '•',
     title: cardTitle(e) || kindLabelOf(e),
     chips: [`${kindLabelOf(e) ?? e.kind} · ${e.verb ?? ''}`, e.category, statusOf(e), e.isDanger ? 'irréversible' : null].filter(Boolean),
-    onClose: () => paintEffects(viewId),
+    onClose: () => { openedPreview = null; paintEffects(viewId); },
     isFit: true,
   });
   const close = () => document.getElementById('reader-dialog')?.close();
@@ -413,6 +430,7 @@ function openPreview(e, viewId, { isEditing = false } = {}) {
     const edit = ui.iconButton(fxIcon('edit'), { label: 'Modifier le texte', title: 'Modifier le texte', class: 'fx-draft-act fx-draft-edit', 'aria-pressed': 'false', onclick: () => showSource(area.hidden) });
     const showSource = (isShown) => {
       area.hidden = !isShown;
+      openedPreview.isEditing = isShown;
       message.node.hidden = isShown;
       edit.setAttribute('aria-pressed', String(isShown));
       if (isShown) area.focus();
@@ -786,7 +804,7 @@ function sectionsOf(viewId) {
   const hiddenTitles = EFFECT_GROUPS.filter((g) => hiddenOf(effectsViewOf(viewId)).includes(g.key)).map((g) => g.title);
   return recallUi(GROUPED_KEY, false)
     ? sectionsByCategory(filterByCategory(groupByObject(list, observed ?? []), hiddenTitles), EFFECT_GROUPS.map((g) => g.title))
-    : [{ title: '', items: filterByCategory(list, hiddenTitles) }];
+    : [{ title: '', items: filterByCategory(listedOf(effectsViewOf(viewId)), hiddenTitles) }];
 }
 
 function revealEffect(viewId, group, effectId) {
@@ -821,7 +839,7 @@ function effectsNode(viewId) {
         ...ui.pager(s.items, { key: pagerKeyOf(viewId, s.title), render: (o) => objectCard(o, list, viewId, { isNew: o.entries.some((x) => isStillNew(x.id)) }) }));
     })
     : ui.pager(sectionsOf(viewId)[0].items, { key: pagerKeyOf(viewId, ''), render: (e) => card(e, viewId, { isNew: isStillNew(e.id) }) });
-  const shown = shownActions(list, hidden);
+  const shown = shownActions(listedOf(effectsViewOf(viewId)), hidden);
   return shell(
     nav,
     el('p', { class: 'muted fx-lead' }, isAgent

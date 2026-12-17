@@ -5,12 +5,14 @@ import { use } from '../web/core.js';
 const { FORGE_WORDS } = await import(host('web/forge.js'));
 const { uiPager } = await import(host('web/ui.js'));
 
-const node = (tag, attrs = {}, ...children) => ({ tag, attrs, children: children.flat(), dataset: {}, setAttribute() {}, append() {} });
+const node = (tag, attrs = {}, ...children) => ({ tag, attrs, children: children.flat(), dataset: {}, setAttribute() {}, append() {}, addEventListener(type, fn) { (this.listeners ??= {})[type] = fn; }, focus() {}, replaceChildren(...c) { this.children = c.flat(); } });
 globalThis.Node = class {};
-globalThis.document = { createElement: (tag) => ({ ...node(tag), addEventListener() {}, append(...c) { this.children.push(...c); } }), addEventListener() {}, querySelectorAll: () => [], documentElement: { lang: 'fr' }, createElementNS: () => node('svg') };
+globalThis.document = { createElement: (tag) => ({ ...node(tag), addEventListener() {}, append(...c) { this.children.push(...c); } }), addEventListener() {}, getElementById: () => dialog, querySelectorAll: () => [], documentElement: { lang: 'fr' }, createElementNS: () => node('svg') };
 globalThis.requestAnimationFrame = () => {};
 
 const latestDraftIds = [];
+const dialog = { open: false };
+let readerBody = null;
 let shownViewId = 's1';
 const actions = Array.from({ length: 120 }, (_, i) => ({ id: `e${i}`, at: '2026-12-01T10:00:00Z', kind: 'machine', verb: 'lancé', group: 'machine', category: 'Poste', object: `machine:${i}`, title: `Commande ${i}` }));
 use({
@@ -25,6 +27,10 @@ use({
   recall: (key, fallback) => fallback,
   remember() {},
   skeleton: () => node('skeleton'),
+  slackMrkdwn: (text) => text,
+  profile: () => ({}),
+  slackAppLink: () => null,
+  reader: () => { dialog.open = true; readerBody = node('div'); return readerBody; },
   forge: { FORGE_WORDS },
   ui: {
     pager: uiPager,
@@ -35,7 +41,7 @@ use({
     empty: (content) => node('p', {}, content),
   },
 });
-const { effectsAddon, draftButtons, isEditingEffects, cardTitle } = await import('../web/effects.js');
+const { effectsAddon, draftButtons, isEditingEffects, cardTitle, effectsMayHaveChanged } = await import('../web/effects.js');
 
 const find = (from, isWanted) => [from, ...(from?.children ?? []).flatMap((c) => find(c, isWanted))].filter((n) => n?.tag && isWanted(n));
 const textOf = (n) => (typeof n === 'string' ? n : (n?.children ?? []).map(textOf).join(''));
@@ -101,4 +107,52 @@ test('a focused box does not hold the repaint, a field being typed in does', () 
 
 test('a deleted draft with no recipient is titled by its file', () => {
   assert.equal(cardTitle({ kind: 'slack_local', verb: 'supprimé', title: null, ref: { file: '/h/claudar/drafts/slack/release-note.md' } }), 'release-note');
+});
+
+const writes = (...texts) => texts.map((text, i) => ({ id: `w${i}`, at: `2026-12-01T10:0${i}:00Z`, kind: 'slack_local', verb: i ? 'réécrit' : 'brouillon', group: 'seen/drafts', category: 'Brouillons', object: 'draft:/h/a.md', text, to: '#team', ref: { file: '/h/a.md' }, scopes: [] })).reverse();
+
+test('a draft written twice has one card, on its latest text, and a past or sent one keeps its own', async () => {
+  const [second, first] = writes('first text', 'second text');
+  const sent = { ...first, id: 'sent', kind: 'slack_message', group: 'seen/messages', object: 'draft:/h/b.md', verb: 'envoyé' };
+  const closed = [{ ...first, id: 'c0', object: 'draft:/h/c.md' }, { ...first, id: 'c1', object: 'draft:/h/c.md', verb: 'supprimé', text: null }];
+  actions.splice(0, actions.length, second, first, sent, ...closed);
+  latestDraftIds.splice(0, latestDraftIds.length, second.id);
+  shownViewId = 's3';
+  effectsAddon();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(find(effectsAddon(), (n) => n.tag === 'article').map((c) => c.attrs['data-effect']), [second.id, sent.id, 'c0', 'c1']);
+});
+
+test('a preview open on a draft moves to its rewrite, and keeps the text being edited', async () => {
+  const [second, first] = writes('first text', 'second text');
+  actions.splice(0, actions.length, first);
+  latestDraftIds.splice(0, latestDraftIds.length, first.id);
+  shownViewId = 's4';
+  effectsAddon();
+  await new Promise((resolve) => setImmediate(resolve));
+  find(effectsAddon(), (n) => n.tag === 'article')[0].attrs.onclick({ target: { closest: () => null } });
+  assert.equal(find(readerBody, (n) => n.tag === 'textarea')[0].value, 'first text');
+  actions.splice(0, actions.length, second, first);
+  latestDraftIds.splice(0, latestDraftIds.length, second.id);
+  effectsMayHaveChanged('s4');
+  await new Promise((resolve) => setTimeout(resolve, 1400));
+  assert.equal(find(readerBody, (n) => n.tag === 'textarea')[0].value, 'second text');
+});
+
+test('a rewrite does not take back a text being edited in the open preview', async () => {
+  const [second, first] = writes('first text', 'second text');
+  actions.splice(0, actions.length, first);
+  latestDraftIds.splice(0, latestDraftIds.length, first.id);
+  shownViewId = 's5';
+  effectsAddon();
+  await new Promise((resolve) => setImmediate(resolve));
+  find(effectsAddon(), (n) => n.tag === 'article')[0].attrs.onclick({ target: { closest: () => null } });
+  const area = find(readerBody, (n) => n.tag === 'textarea')[0];
+  area.value = 'my edit';
+  area.listeners.input();
+  actions.splice(0, actions.length, second, first);
+  latestDraftIds.splice(0, latestDraftIds.length, second.id);
+  effectsMayHaveChanged('s5');
+  await new Promise((resolve) => setTimeout(resolve, 1400));
+  assert.equal(find(readerBody, (n) => n.tag === 'textarea')[0].value, 'my edit');
 });

@@ -1,0 +1,12 @@
+{
+  "id": "skills",
+  "apiVersion": 1,
+  "name": "Skills",
+  "version": "1.0.0",
+  "description": "Les skills appelés par la session : d’où, définis où, et par quel sous-agent.",
+  "scope": "session",
+  "icon": "M12 3l2.2 6.3L21 12l-6.8 2.7L12 21l-2.2-6.3L3 12l6.8-2.7z",
+  "web": "web.js",
+  "needs": [],
+  "i18n": "web/i18n.en.json"
+}

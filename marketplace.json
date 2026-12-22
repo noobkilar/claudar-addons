@@ -1,0 +1,103 @@
+{
+  "name": "Claudar Official",
+  "addons": [
+    {
+      "id": "effects",
+      "name": "Effets",
+      "description": "Ce que la session a fait hors d’elle-même : brouillons, tickets Jira, PR et MR, worktrees, poste.",
+      "path": "effects",
+      "scope": "session"
+    },
+    {
+      "id": "storybook",
+      "name": "Storybook",
+      "description": "Les stories que la session a écrites ou nommées, jouables dans une fenêtre avec leurs contrôles.",
+      "path": "storybook",
+      "scope": "session"
+    },
+    {
+      "id": "chatmode",
+      "name": "Chatmode",
+      "description": "La conversation vocale avec tes sessions herdr : le bouton du micro dans la barre du haut.",
+      "path": "chatmode",
+      "scope": "global"
+    },
+    {
+      "id": "usage",
+      "name": "Usage",
+      "description": "ccusage : coût du jour, du bloc de 5 h, de la semaine et du mois, toutes sessions, et les worktrees avec ce que Claude a coûté sur chacun.",
+      "path": "usage",
+      "scope": "global"
+    },
+    {
+      "id": "flows",
+      "name": "Flows",
+      "description": "Durée, coût et erreurs de chaque skill sur la période, avec chaque run en détail.",
+      "path": "flows",
+      "scope": "global"
+    },
+    {
+      "id": "automations",
+      "name": "Automatismes",
+      "description": "Lancer une action quand une session finit, bloque ou répond quelque chose.",
+      "path": "automations",
+      "scope": "global"
+    },
+    {
+      "id": "plan",
+      "name": "Plan",
+      "description": "Le plan ou la spec que la session suit, en direct : ses tâches, le registre d’exécution, les tickets et leur statut, et la liste de tâches de Claude.",
+      "path": "plan",
+      "scope": "session"
+    },
+    {
+      "id": "api",
+      "name": "API",
+      "description": "Les appels d’API de la session (claudar-api) et les tiens : la réponse lisible, la requête, la doc OpenAPI de l’endpoint ; « Modifier et rejouer » renvoie un appel.",
+      "path": "api",
+      "scope": "session"
+    },
+    {
+      "id": "browser",
+      "name": "Navigateur",
+      "description": "Les pages que la session te montre (claudar-open) : la plus récente en haut, la page choisie dans un cadre, avec son adresse et « Ouvrir dans Chrome ».",
+      "path": "browser",
+      "scope": "session"
+    },
+    {
+      "id": "rules",
+      "name": "Règles",
+      "description": "Les rules chargées dans la session : d’où elles viennent, comment elles sont arrivées dans le contexte, et leur texte.",
+      "path": "rules",
+      "scope": "session"
+    },
+    {
+      "id": "skills",
+      "name": "Skills",
+      "description": "Les skills appelés par la session : d’où, définis où, et par quel sous-agent.",
+      "path": "skills",
+      "scope": "session"
+    },
+    {
+      "id": "stats",
+      "name": "Stats",
+      "description": "Ce que la session a coûté, par jour, et ce qui a grossi son contexte.",
+      "path": "stats",
+      "scope": "session"
+    },
+    {
+      "id": "advice",
+      "name": "Conseils",
+      "description": "Comment faire coûter moins cher la session : contexte, cache, jours.",
+      "path": "advice",
+      "scope": "session"
+    },
+    {
+      "id": "connectors",
+      "name": "Connecteurs",
+      "description": "Les connecteurs MCP actifs dans la session, et ceux en échec.",
+      "path": "connectors",
+      "scope": "session"
+    }
+  ]
+}

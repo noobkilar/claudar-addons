@@ -1,0 +1,18 @@
+{
+ "Ouvrir quand la session montre une page, refermer quand elle s’arrête": "Open when the session shows a page, close when it stops",
+ "dans Chrome": "in Chrome",
+ "Cette page refuse d’être affichée dans Claudar.": "This page refuses to be shown inside Claudar.",
+ "Ouvrir dans Chrome": "Open in Chrome",
+ "Plein écran": "Full screen",
+ "Aucune page. La session en montre une avec claudar-open.": "No page. The session shows one with claudar-open.",
+ "Choisis une session.": "Pick a session.",
+ "Chargement des pages": "Loading the pages",
+ "Les pages que la session te montre (claudar-open) : la plus récente en haut, la page choisie dans un cadre, avec son adresse et « Ouvrir dans Chrome ».": "The pages the session shows you (claudar-open): newest on top, the chosen page in a frame, with its address and « Open in Chrome ».",
+ "Retour": "Back",
+ "Recharger": "Reload",
+ "Adresse": "Address",
+ "Navigateur": "Browser",
+ "Les pages n’ont pas pu être lues.": "The pages could not be read.",
+ "Réessayer": "Try again",
+ "browser.base (et browser.storybook pour story:<id>) dans le profil, pour résoudre un chemin": "browser.base (and browser.storybook for story:<id>) in the profile, to resolve a path"
+}

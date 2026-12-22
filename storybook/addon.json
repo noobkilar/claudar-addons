@@ -1,0 +1,15 @@
+{
+  "id": "storybook",
+  "apiVersion": 1,
+  "name": "Storybook",
+  "version": "1.0.1",
+  "description": "Les stories que la session a écrites ou nommées, jouables dans une fenêtre avec leurs contrôles.",
+  "scope": "session",
+  "icon": "M5 3h14v18H5zM9 3v8l2.5-2 2.5 2V3",
+  "web": "web.js",
+  "i18n": "web/i18n.en.json",
+  "server": "server.mjs",
+  "needs": ["Un Storybook lancé sur ce poste (addons.storybook.url, par défaut http://localhost:6006)"],
+  "rules": ["rules/use-it.md"],
+  "skills": ["skills/storybook"]
+}

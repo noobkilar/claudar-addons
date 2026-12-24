@@ -98,6 +98,13 @@
       "description": "Les connecteurs MCP actifs dans la session, et ceux en échec.",
       "path": "connectors",
       "scope": "session"
+    },
+    {
+      "id": "claude-layer",
+      "name": "Couche Claude",
+      "description": "Si la session est en retard sur la couche Claude de son projet (CLAUDE.md, rules, skills, hooks), et quelles sessions se sont ouvertes avant un changement.",
+      "path": "claude-layer",
+      "scope": "session"
     }
   ]
 }

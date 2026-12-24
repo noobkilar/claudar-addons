@@ -1,0 +1,15 @@
+{
+  "id": "claude-layer",
+  "apiVersion": 1,
+  "name": "Couche Claude",
+  "version": "1.0.0",
+  "description": "Si la session est en retard sur la couche Claude de son projet (CLAUDE.md, rules, skills, hooks), et quelles sessions se sont ouvertes avant un changement.",
+  "scope": "session",
+  "icon": "M12 3l9 5-9 5-9-5zM3 12l9 5 9-5M3 16l9 5 9-5",
+  "web": "web.js",
+  "i18n": "web/i18n.en.json",
+  "server": "server.mjs",
+  "settings": [
+    { "key": "source", "label": "Commande de ton équipe", "type": "text", "default": "", "help": "Facultatif. Une commande qui décrit les couches installées par un script (format dans le README de l’addon). Vide : seul git est lu." }
+  ]
+}

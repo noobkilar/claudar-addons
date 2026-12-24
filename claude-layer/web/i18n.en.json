@@ -44,6 +44,7 @@
   "Sessions ouvertes avant un changement": "Sessions opened before a change",
   "Ouvrir cette session": "Open this session",
   "Aucune couche Claude dans le projet de cette session.": "No Claude layer in this session's project.",
+  "Aucune session sélectionnée.": "No session selected.",
   "Pas de réponse : redémarre Claudar pour charger le module serveur.": "No answer: restart Claudar to load the server module.",
   "Ce Claudar est trop ancien pour la ligne du bas de la session et « Mettre à jour » : mets-le à jour.": "This Claudar is too old for the line under the session and « Update »: update it.",
   "La commande de ton équipe n’a pas répondu": "Your team's command gave no answer",

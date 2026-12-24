@@ -13,6 +13,7 @@ export default function register(claudar) {
   let isChecking = false;
   let isLogOpen = false;
   let logTimer = null;
+  let logPending = null;
   let logNext = 0;
   let logLines = [];
   const logBox = el('pre', { class: 'lu-log' }, '…');
@@ -27,16 +28,22 @@ export default function register(claudar) {
   }
   const refresh = () => { if (Date.now() - askedAt > FRESH_MS) load(); };
 
+  async function readLog() {
+    const res = await claudar.api.get(`/log?after=${logNext}`).catch(() => null);
+    if (!res?.ok) return;
+    if (res.data.next < logNext) logLines = [];
+    logLines = [...logLines, ...res.data.lines].slice(-LOG_LINES);
+    logNext = res.data.next;
+    logBox.textContent = logLines.map(plainLine).join('\n') || '…';
+    logBox.scrollTop = logBox.scrollHeight;
+  }
+
+  // One read at a time: two of them would each add the same lines.
   async function pullLog() {
     clearTimeout(logTimer);
-    const res = await claudar.api.get(`/log?after=${logNext}`).catch(() => null);
-    if (res?.ok) {
-      if (res.data.next < logNext) logLines = [];
-      logLines = [...logLines, ...res.data.lines].slice(-LOG_LINES);
-      logNext = res.data.next;
-      logBox.textContent = logLines.map(plainLine).join('\n') || '…';
-      logBox.scrollTop = logBox.scrollHeight;
-    }
+    logPending ??= readLog().finally(() => { logPending = null; });
+    await logPending;
+    clearTimeout(logTimer);
     if (isLogOpen && status?.run.state === 'running') logTimer = setTimeout(pullLog, LOG_EVERY_MS);
   }
 
@@ -46,10 +53,12 @@ export default function register(claudar) {
   async function run(sessionId) {
     const res = await claudar.api.post('/run', { sessionId }).catch(() => null);
     if (!res?.ok) return claudar.toast('La mise à jour n’a pas pu démarrer.');
+    await logPending;
     logNext = 0;
     logLines = [];
     logBox.textContent = '…';
     isLogOpen = true;
+    await pending;
     await load();
     return pullLog();
   }
@@ -126,7 +135,7 @@ export default function register(claudar) {
         el('div', { style: 'display:flex;justify-content:flex-end;padding-bottom:8px' }, ui.button(isChecking ? 'Vérification…' : 'Vérifier', { size: 'sm', disabled: isChecking || null, title: 'Interroger le serveur git de chaque projet suivi, sans rien changer à tes fichiers', onclick: check })),
         ...errors.map((error) => ui.card([el('strong', {}, 'La commande de ton équipe n’a pas répondu'), el('p', {}, error)], { tone: 'alert' })),
         status.canRun ? '' : el('p', { class: 'muted' }, 'Ce Claudar est trop ancien pour la ligne du bas de la session et « Mettre à jour » : mets-le à jour.'),
-        own.length ? group('Cette session', own.map(layerItem)) : ui.empty('Aucune couche Claude dans le projet de cette session.'),
+        own.length ? group('Cette session', own.map(layerItem)) : ui.empty(session ? 'Aucune couche Claude dans le projet de cette session.' : 'Aucune session sélectionnée.'),
         group('Autres couches suivies', others.map(layerItem)),
         group('Sessions ouvertes avant un changement', stale.map(({ id, title, reason }) => el('li', {}, ui.button(title, { size: 'sm', title: 'Ouvrir cette session', onclick: () => claudar.show(id) }), el('span', { class: 'muted' }, reason)))));
     },

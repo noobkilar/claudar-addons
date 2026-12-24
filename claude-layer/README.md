@@ -56,6 +56,7 @@ before answering. It answers one JSON document, alone, on its output:
 | Field | |
 |---|---|
 | `installed`, `latest`, `behind` | `null` when it cannot be known: the panel says so, the footer says nothing |
+| `behind` with `installed` at `null` | a minimum: part of the layer could not be measured, shown as « au moins » |
 | `staleLayers` | the layers that changed since this session opened |
 | `update` | what « Mettre à jour » runs, on a click; `null` for no button. `script`, optional, is shown by « Voir le script », relative to `cwd` |
 | `covers` | optional: folders git no longer judges, because your layers speak for them |

@@ -1,4 +1,7 @@
-const buildsText = (n) => `${n} ${n > 1 ? 'builds' : 'build'} en retard`;
+// Behind with no known build: part of the layer could not be measured, so the lag is a minimum.
+const buildsText = ({ behind: n, installed }) => (installed
+  ? `${n} ${n > 1 ? 'builds' : 'build'} en retard`
+  : `au moins ${n} ${n > 1 ? 'builds' : 'build'} en retard`);
 export const nameOf = (layer) => (layer.kind === 'source' ? `Couche ${layer.label}` : layer.kind === 'project' ? `Projet ${layer.label}` : layer.label);
 export const buildText = ({ installed, latest }) => {
   if (!installed && !latest) return null;
@@ -14,7 +17,7 @@ export function lineOf({ status, sessionId }) {
   const session = status?.sessions?.[sessionId];
   if (!session) return nothing;
   const due = session.layers.map((key) => status.layers[key]).filter((layer) => layer?.behind > 0);
-  const chips = due.map((layer) => ({ text: `${nameOf(layer)} : ${buildsText(layer.behind)}`, tone: 'warn', title: titleOf(layer) }));
+  const chips = due.map((layer) => ({ text: `${nameOf(layer)} : ${buildsText(layer)}`, tone: 'warn', title: titleOf(layer) }));
   const { run } = status;
   if (session.isRunOwn && run.state === 'running') return { ...nothing, chips: [{ text: 'Mise à jour de la couche en cours…', tone: 'info', title: '' }], buttons: ['log'], holdsRelaunch: true };
   if (session.isRunOwn && run.state === 'failed') return { ...nothing, chips: [...chips, { text: `La mise à jour a échoué : ${run.lastError ?? `code ${run.exitCode}`}`, tone: 'danger', title: '' }], buttons: ['log', ...(session.canUpdate ? ['script', 'retry'] : [])], holdsRelaunch: session.canUpdate };
@@ -37,7 +40,7 @@ export function panelOf({ status, sessionId }) {
 export const lagOf = (layer) => {
   if (layer.kind === 'personal') return { text: 'suivi', tone: 'neutral', title: 'Sans numéro de build : seuls ses changements sont suivis' };
   if (layer.behind === null) return { text: 'inconnu', tone: 'neutral', title: 'Pas de branche distante à comparer, ou un historique incomplet' };
-  return layer.behind ? { text: buildsText(layer.behind), tone: 'warn', title: '' } : { text: 'à jour', tone: 'ok', title: '' };
+  return layer.behind ? { text: buildsText(layer), tone: 'warn', title: '' } : { text: 'à jour', tone: 'ok', title: '' };
 };
 
 // Colours and redrawn progress lines are for a terminal.

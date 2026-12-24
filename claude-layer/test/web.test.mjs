@@ -43,7 +43,7 @@ test('builds and lag are worded, an unknown one is said unknown', () => {
   assert.equal(buildText(layer()), 'build 8 → 10');
   assert.equal(buildText(layer({ latest: null })), 'build 8');
   assert.equal(buildText(layer({ installed: null, latest: null })), null);
-  assert.deepEqual([layer(), layer({ behind: 0 }), layer({ behind: null }), layer({ kind: 'personal' })].map((l) => lagOf(l).text), ['2 builds en retard', 'à jour', 'inconnu', 'suivi']);
+  assert.deepEqual([layer(), layer({ behind: 0 }), layer({ behind: null }), layer({ kind: 'personal' }), layer({ installed: null })].map((l) => lagOf(l).text), ['2 builds en retard', 'à jour', 'inconnu', 'suivi', 'au moins 2 builds en retard']);
 });
 
 test('a line of the log loses its colours and keeps its last redraw', () => {

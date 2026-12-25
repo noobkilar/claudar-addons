@@ -28,6 +28,7 @@ An addon is not sandboxed: it runs with the rights of the person who installs it
 | [`stats`](stats) | what the session cost: tokens weighted like the limit, its share of the 5 h and weekly limits, per day, what grew the context most (with the detail of each growth), and the context breakdown from `/context`. Reads `claudar.view()` and `claudar.limits()`, sends `/context` through `claudar.prompt()`; ships its English dictionary |
 | [`advice`](advice) | how to make the session cost less: one line per costly habit (context, days, a big tool output, a cold cache), each with its number. Reads `claudar.view()` and `claudar.limits()`; ships its English dictionary |
 | [`connectors`](connectors) | the MCP connectors active in the session, those that failed and the sign-in-only ones folded away. Reads `claudar.controls()` and redraws on its `controls` event; ships its English dictionary |
+| [`claude-layer`](claude-layer) | whether the session is behind on its project's Claude layer (`CLAUDE.md`, `AGENTS.md`, `.mcp.json`, `.claude/`), and which sessions opened before a layer they load changed. Reads git, with no setup; a team whose layer is installed by a script gives a command that describes it ([format](claude-layer/README.md)). Fills the session footer (`sessionLine`), answers `outdatedSessions` and runs the team's update through `claudar.createRun`; ships its English dictionary |
 
 `node --test` at the root runs the addons' tests. Some load Claudar's own modules from a checkout: `CLAUDAR_DIR` (default `../claudar`).
 

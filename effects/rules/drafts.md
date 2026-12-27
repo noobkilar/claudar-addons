@@ -10,8 +10,9 @@ that file with the Read tool: `~/.config/claudar/profile.json`, or the one `$CLA
 Absent means `draft`. A Jira comment
 is always a draft.
 
-**A message for someone is written to a file under `~/.local/state/claudar/drafts/`**, never sent
-or drafted through a connector directly. A channel id or an address is read from a search,
+**A message for someone is written to a file under `~/.local/state/claudar/drafts/`** (the
+`drafts/` of Claudar's state folder: `$CLAUDAR_STATE_DIR`, else `$XDG_STATE_HOME/claudar`, when
+set), never sent or drafted through a connector directly. A channel id or an address is read from a search,
   never guessed.
 
 **Nothing leaves until the developer clicks.** The card's « Envoyer » sends the session the order to

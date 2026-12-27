@@ -12,7 +12,7 @@ const PATH_PARAM = /\{[^/{}]+\}/;
 
 const isLocalUrl = (target) => /^https?:\/\//.test(target) && URL.canParse(target) && hostPolicy(target) === 'local';
 
-export function createApiCalls({ stateDir, broadcast, apiOf, send, timeoutMs = DEFAULT_TIMEOUT_MS }) {
+export function createApiCalls({ stateDir, broadcast, apiOf, send, identityOf = async (_api, _url, as) => as, timeoutMs = DEFAULT_TIMEOUT_MS }) {
   const dir = join(stateDir, 'apicalls');
   const held = new Map();
   // A full localhost URL needs no declared API: it goes without identity.
@@ -75,6 +75,8 @@ export function createApiCalls({ stateDir, broadcast, apiOf, send, timeoutMs = D
       const policy = hostPolicy(url, api);
       if (policy === 'production' && req.method !== 'GET') return { status: 'refused', why: `${req.method} on a production host (${new URL(url).hostname}) is refused` };
       if (by === 'session' && policy !== 'local') {
+        // The card names who the call leaves as; a failing credentials command is reported by the send.
+        req.as = await identityOf(api, url, req.as).catch(() => req.as);
         const id = randomBytes(8).toString('hex');
         const approved = await new Promise((resolve) => {
           const timer = setTimeout(() => settle(id, false), timeoutMs);

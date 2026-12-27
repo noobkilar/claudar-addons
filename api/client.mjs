@@ -118,6 +118,13 @@ export function createIdentities({ run = runShell, fetchImpl = (...a) => fetch(.
   };
 }
 
+// The identities belong to the API's own origin: an absolute URL elsewhere goes without them.
+const isApiOriginOf = (api, url) => { try { return new URL(url).origin === new URL(api.base).origin; } catch { return false; } };
+
+export async function identityFor(api, url, as, identities) {
+  return isApiOriginOf(api, url) ? as ?? (await identities.defaultName(api)) : null;
+}
+
 async function once({ url, method, body, headers }, fetchImpl) {
   const started = Date.now();
   const res = await fetchImpl(url, { method, headers, body, redirect: 'manual', signal: AbortSignal.timeout(CALL_TIMEOUT_MS) });
@@ -143,9 +150,8 @@ async function once({ url, method, body, headers }, fetchImpl) {
 export async function sendCall({ api, method = 'GET', target, body = null, headers = {}, as = null }, { identities, fetchImpl = (...a) => fetch(...a) }) {
   const verb = String(method).toUpperCase();
   const url = urlOf(api, target);
-  // The identities belong to the API's own origin: an absolute URL elsewhere goes without them.
-  const isApiOrigin = (() => { try { return new URL(url).origin === new URL(api.base).origin; } catch { return false; } })();
-  const identity = isApiOrigin ? as ?? (await identities.defaultName(api)) : null;
+  const isApiOrigin = isApiOriginOf(api, url);
+  const identity = await identityFor(api, url, as, identities);
   const textBody = textBodyOf(verb, body);
   const base = { accept: 'application/json', ...(textBody !== undefined ? { 'content-type': 'application/json' } : {}), ...headers };
   const build = async () => ({ url, method: verb, body: textBody, headers: { ...base, ...(isApiOrigin ? await identities.headersFor(api, identity) : {}) } });

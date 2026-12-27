@@ -2,7 +2,7 @@
   "id": "api",
   "apiVersion": 1,
   "name": "API",
-  "version": "1.0.1",
+  "version": "1.0.3",
   "description": "Les appels d’API de la session (claudar-api) et les tiens : la réponse lisible, la requête, la doc OpenAPI de l’endpoint ; « Modifier et rejouer » renvoie un appel.",
   "scope": "session",
   "icon": "M4 8h13M13 4l4 4-4 4M20 16H7M11 12l-4 4 4 4",

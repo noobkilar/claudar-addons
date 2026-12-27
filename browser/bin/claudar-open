@@ -2,12 +2,14 @@
 // claudar-open <url-or-path|story:<id>> [--title <text>] [--note <text>]
 // Shows the developer a page in Claudar's Navigateur. A path resolves on this session's dev server.
 // Returns at once: exit 0 shown, 2 refused or Claudar not running.
+import { createHmac, randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
 const port = process.env.CLAUDAR_PORT || '3020';
-const secretFile = join(process.env.XDG_STATE_HOME || join(homedir(), '.local', 'state'), 'claudar', 'secret');
+const stateDir = process.env.CLAUDAR_STATE_DIR || join(process.env.XDG_STATE_HOME || join(homedir(), '.local', 'state'), 'claudar');
+const secretFile = join(stateDir, 'secret');
 const fail = (message) => { process.stderr.write(`${message}\n`); process.exit(2); };
 
 const args = process.argv.slice(2);
@@ -23,8 +25,18 @@ if (!target) fail('usage: claudar-open <url-or-path|story:<id>> [--title <text>]
 let secret;
 try { secret = readFileSync(secretFile, 'utf8').trim(); } catch { fail('Claudar is not running (no secret file): tell the developer, there is no fallback'); }
 
+// The secret is sent only to a server that has proved it holds the same one. Rejects when nothing answers.
+async function isOwnServer() {
+  const nonce = randomBytes(16).toString('hex');
+  const res = await fetch(`http://127.0.0.1:${port}/api/ping?nonce=${nonce}`, { redirect: 'manual', signal: AbortSignal.timeout(5000) });
+  const answer = await res.json().catch(() => null);
+  return res.ok && answer?.proof === createHmac('sha256', secret).update(`ping:${nonce}`).digest('hex');
+}
+const NOT_OWN = `127.0.0.1:${port} does not answer as your Claudar: restart or update Claudar, or stop whatever else holds the port`;
+
 let res;
 try {
+  if (!await isOwnServer()) fail(NOT_OWN);
   res = await fetch(`http://127.0.0.1:${port}/x/browser/open`, {
     method: 'POST',
     headers: { 'x-claudar-secret': secret, origin: `http://127.0.0.1:${port}`, 'content-type': 'application/json' },

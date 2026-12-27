@@ -20,7 +20,8 @@ One folder per kind:
 | Jira, new ticket | `drafts/jira/<short-subject>.md` | `project: ABC`, `type:` when it is not a Task |
 | Jira, comment | `drafts/jira/<ticket key>-<short-subject>.md` | none |
 
-The folders are under `~/.local/state/claudar/`.
+The folders are under Claudar's state folder: `$CLAUDAR_STATE_DIR`, else `$XDG_STATE_HOME/claudar`
+when that variable is set, else `~/.local/state/claudar/`.
 
 A new Jira ticket depends on `addons.effects.jiraNewTicket` in Claudar's profile. Before writing its
 file, read `~/.config/claudar/profile.json` (or the file `$CLAUDAR_PROFILE` names) with the Read tool. With `direct`,

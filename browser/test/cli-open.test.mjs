@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHmac } from 'node:crypto';
 import { createServer } from 'node:http';
 import { execFile } from 'node:child_process';
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
@@ -19,6 +20,11 @@ function stateWithSecret() {
 async function fakeClaudar(status, answer) {
   const seen = [];
   const server = createServer((req, res) => {
+    const { pathname, searchParams } = new URL(req.url, 'http://localhost');
+    if (pathname === '/api/ping') {
+      const proof = createHmac('sha256', 's3cret').update(`ping:${searchParams.get('nonce')}`).digest('hex');
+      return res.writeHead(200).end(JSON.stringify({ proof }));
+    }
     let raw = '';
     req.on('data', (d) => (raw += d)).on('end', () => {
       seen.push({ url: req.url, headers: req.headers, body: raw ? JSON.parse(raw) : null });
@@ -81,4 +87,22 @@ test('an addon that is off or not installed exits 2 and says so', async () => {
     assert.equal(r.code, 2);
     assert.match(r.stderr, /off or not installed/);
   } finally { await c.close(); }
+});
+
+test('a server that cannot prove it holds the secret is never sent it', async () => {
+  const seen = [];
+  const server = createServer((req, res) => {
+    seen.push(req);
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end('{"status":"sent","proof":"0"}');
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  try {
+    const r = await run(['/x'], { CLAUDAR_PORT: String(server.address().port), CLAUDAR_STATE_DIR: '', XDG_STATE_HOME: stateWithSecret() });
+    assert.equal(r.code, 2);
+    assert.match(r.stderr, /does not answer as your Claudar/);
+    assert.equal(seen.length, 1);
+    assert.match(seen[0].url, /^\/api\/ping\?nonce=/);
+    assert.equal(seen[0].headers['x-claudar-secret'], undefined);
+  } finally { await new Promise((r) => server.close(r)); }
 });

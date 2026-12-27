@@ -4,13 +4,15 @@
 // claudar-api find <words> [--api <name>]
 // Sends an API call through Claudar, which holds the identities and shows the call to the developer.
 // Exit 0 for a 2xx, 1 for any other status, 2 refused or Claudar not running.
+import { createHmac, randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
 const MAX_LINES = 200;
 const port = process.env.CLAUDAR_PORT || '3020';
-const secretFile = join(process.env.XDG_STATE_HOME || join(homedir(), '.local', 'state'), 'claudar', 'secret');
+const stateDir = process.env.CLAUDAR_STATE_DIR || join(process.env.XDG_STATE_HOME || join(homedir(), '.local', 'state'), 'claudar');
+const secretFile = join(stateDir, 'secret');
 const usage = 'usage: claudar-api send <METHOD> <path-or-url> [--as <identity>] [--body <json>|@file] [--header k:v]... [--api <name>]\n'
   + '       claudar-api doc <METHOD> <path> [--api <name>]\n'
   + '       claudar-api find <words> [--api <name>]';
@@ -33,8 +35,18 @@ for (let i = 0; i < rest.length; i += 1) {
 let secret;
 try { secret = readFileSync(secretFile, 'utf8').trim(); } catch { fail('Claudar is not running (no secret file): tell the developer, there is no fallback'); }
 
+// The secret is sent only to a server that has proved it holds the same one. Rejects when nothing answers.
+async function isOwnServer() {
+  const nonce = randomBytes(16).toString('hex');
+  const res = await fetch(`http://127.0.0.1:${port}/api/ping?nonce=${nonce}`, { redirect: 'manual', signal: AbortSignal.timeout(5000) });
+  const answer = await res.json().catch(() => null);
+  return res.ok && answer?.proof === createHmac('sha256', secret).update(`ping:${nonce}`).digest('hex');
+}
+const NOT_OWN = `127.0.0.1:${port} does not answer as your Claudar: restart or update Claudar, or stop whatever else holds the port`;
+
 async function call(method, path, body) {
   try {
+    if (!await isOwnServer()) fail(NOT_OWN);
     const res = await fetch(`http://127.0.0.1:${port}${path}`, {
       method,
       headers: { 'x-claudar-secret': secret, origin: `http://127.0.0.1:${port}`, ...(body ? { 'content-type': 'application/json' } : {}) },

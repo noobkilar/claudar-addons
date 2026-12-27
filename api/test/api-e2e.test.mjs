@@ -2,7 +2,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { createServer } from 'node:http';
-import { cpSync } from 'node:fs';
+import { cpSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { host } from '../../effects/test/host.mjs';
@@ -37,6 +37,13 @@ const handler = (req, res) => {
 };
 const cli = (...args) => new Promise((r) => execFile(process.execPath, [join(ADDON, 'bin/claudar-api'), ...args], { env: { ...rig.env, CLAUDE_CODE_SESSION_ID: SID }, maxBuffer: 1 << 24 }, (e, out, err) => r({ code: e?.code ?? 0, out, err })));
 const calls = async () => (await rig.req('GET', `/x/api/calls?sessionId=${SID}`)).json.calls;
+// What a browser sends from Claudar's page: the access cookie and its fetch metadata.
+const page = async (path, body, headers = {}) => {
+  const code = readFileSync(join(rig.home, '.local/state/claudar/access-code'), 'utf8').trim();
+  const login = await rig.req('POST', '/', { raw: `code=${code}`, headers: { 'content-type': 'application/x-www-form-urlencoded' } });
+  const cookie = login.headers['set-cookie'][0].split(';')[0];
+  return rig.req('POST', path, { body, headers: { 'sec-fetch-mode': 'cors', 'sec-fetch-site': 'same-origin', cookie, ...headers } });
+};
 
 before(async () => {
   const local = createServer(handler), remote = createServer(handler);
@@ -123,8 +130,13 @@ test('outside localhost: waits for the click, approve sends, cancel does not; pr
     assert.equal(seen.length, n, 'nothing sent before the click');
     const id = (await held())[0].id;
     const forged = await rig.req('POST', route, { body: { id } });
-    assert.equal(forged.status, 403, 'a curl cannot click'); assert.equal((await held()).length, 1);
-    await rig.page(route, { id });
+    assert.equal(forged.status, 403, 'a curl cannot click');
+    const scripted = await fetch(rig.origin + route, { method: 'POST', headers: { 'x-claudar-secret': rig.secret, origin: rig.origin }, body: JSON.stringify({ id }) });
+    assert.equal(scripted.status, 403, 'a Node fetch cannot click');
+    assert.equal((await page(route, { id }, { cookie: 'claudar_access=nope' })).status, 403, 'no access cookie, no click');
+    assert.equal((await page(route, { id }, { 'sec-fetch-site': 'cross-site' })).status, 403);
+    assert.equal((await held()).length, 1);
+    await page(route, { id });
     const r = await running;
     assert.equal(r.code, code, r.out + r.err); if (code) assert.match(r.err, /did not send/);
     assert.equal(seen.length, n + (code === 0 ? 1 : 0));
@@ -136,7 +148,7 @@ test('outside localhost: waits for the click, approve sends, cancel does not; pr
 test('page routes: list, identities, developer call, history per session, switch off', async () => {
   assert.equal((await rig.req('GET', '/x/api/list')).json.default, 'plain');
   assert.deepEqual((await rig.req('GET', '/x/api/identities?api=token')).json.names, ['admin', 'bad']);
-  const mine = await rig.page('/x/api/send', { sessionId: SID, by: 'developer', method: 'GET', target: '/echo/mine' });
+  const mine = await page('/x/api/send', { sessionId: SID, by: 'developer', method: 'GET', target: '/echo/mine' });
   assert.equal(mine.json.call.by, 'developer'); assert.equal((await calls())[0].url, base + '/echo/mine');
   const forged = await rig.req('POST', '/x/api/send', { body: { sessionId: SID, by: 'developer', method: 'GET', target: '/echo' } });
   assert.equal(forged.json.call.by, 'session', 'a curl cannot pass for the developer');
@@ -167,7 +179,7 @@ test('no declared API: a full localhost URL is sent, without identity', async ()
   const bare = await cli('send', 'GET', `${base}/echo`);
   assert.equal(bare.code, 0, bare.err); assert.match(bare.out, /^200 OK · \d+ ms\n/);
   assert.equal(seen.at(-1).headers.authorization, undefined);
-  const tab = await rig.page('/x/api/send', { sessionId: SID, by: 'developer', method: 'GET', target: `${base}/echo` });
+  const tab = await page('/x/api/send', { sessionId: SID, by: 'developer', method: 'GET', target: `${base}/echo` });
   assert.equal(tab.json.status, 'sent'); assert.equal(tab.json.call.api, null);
 });
 

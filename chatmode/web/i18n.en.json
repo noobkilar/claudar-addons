@@ -36,5 +36,6 @@
   "Là où chatmode garde son journal. Vide : ~/.local/state/chatmode.": "Where chatmode keeps its log. Empty: ~/.local/state/chatmode.",
   "Dossier de la parole": "Speech folder",
   "Le nom du dossier dans le dossier d’exécution. Vide : chatmode-speech.": "The folder name in the runtime directory. Empty: chatmode-speech.",
-  "Le nom du socket dans le dossier d’exécution. Vide : chatmode.sock.": "The socket name in the runtime directory. Empty: chatmode.sock."
+  "Le nom du socket dans le dossier d’exécution. Vide : chatmode.sock.": "The socket name in the runtime directory. Empty: chatmode.sock.",
+  "La conversation vocale avec tes sessions herdr : le bouton du micro dans la barre du haut.": "The voice conversation with your herdr sessions: the mic button in the top bar."
 }

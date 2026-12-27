@@ -36,5 +36,6 @@
  "Ailleurs": "Elsewhere",
  "Chargements": "Loads",
  "Fichier illisible ou hors des dossiers permis.": "File unreadable or outside the allowed folders.",
- "Règles": "Rules"
+ "Règles": "Rules",
+ "Les rules chargées dans la session : d’où elles viennent, comment elles sont arrivées dans le contexte, et leur texte.": "The rules loaded in the session: where they come from, how they reached the context, and their text."
 }

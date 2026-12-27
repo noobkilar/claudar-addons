@@ -1,6 +1,7 @@
-import { createIdentities, sendCall } from './client.mjs';
+import { createIdentities, identityFor, sendCall } from './client.mjs';
 import { createApiCalls } from './calls.mjs';
 import { createOpenApi, sheetText } from './openapi.mjs';
+import { createPageCheck } from './page.mjs';
 
 // An API by name or the default one; null when none is asked for and none is declared.
 const declaredApiOf = (apiOf) => (name) => {
@@ -10,21 +11,17 @@ const declaredApiOf = (apiOf) => (name) => {
   }
 };
 
-const isFromPage = (req) => req.headers['sec-fetch-mode'] === 'cors';
-
-// The developer's click: a session's curl or node sends no Sec-Fetch-Mode.
-const pageOnly = (handler) => async (request) => (isFromPage(request.req) ? handler(request) : { status: 403, json: { code: 'page_only' } });
-
 // The API client: calls, approvals and the OpenAPI sheets.
 export function activate(claudar) {
   const { apiOf, profile } = claudar.core;
   const declaredApi = declaredApiOf(apiOf);
   const identities = createIdentities();
   const openApi = createOpenApi();
-  const apiCalls = createApiCalls({ stateDir: claudar.dataDir, broadcast: claudar.broadcast, apiOf: (name) => apiOf(name), send: (req) => sendCall(req, { identities }) });
+  const apiCalls = createApiCalls({ stateDir: claudar.dataDir, broadcast: claudar.broadcast, apiOf: (name) => apiOf(name), send: (req) => sendCall(req, { identities }), identityOf: (api, url, as) => identityFor(api, url, as, identities) });
+  const isFromPage = createPageCheck(claudar);
+  const pageOnly = (handler) => async (request) => ((await isFromPage(request.req)) ? handler(request) : { status: 403, json: { code: 'page_only' } });
   return { routes: {
-    // The API client (bin/claudar-api and the API addon). A call from the page is the developer's own:
-    // the browser marks it with Sec-Fetch-Mode, which a session's curl or node does not send.
+    // The API client (bin/claudar-api and the API addon). A call from the page is the developer's own.
     'GET /list': async () => ({ json: { default: profile().apis?.default ?? null, names: Object.keys(profile().apis?.list ?? {}) } }),
     'GET /identities': async ({ url }) => {
       try {
@@ -36,7 +33,7 @@ export function activate(claudar) {
     'GET /calls': async ({ url }) => ({ json: { calls: apiCalls.list(url.searchParams.get('sessionId')) } }),
     'GET /pending': async () => ({ json: apiCalls.pending() }),
     'POST /send': async ({ req, body }) => {
-      const isPage = body.by === 'developer' && isFromPage(req);
+      const isPage = body.by === 'developer' && (await isFromPage(req));
       const input = {
         sessionId: typeof body.sessionId === 'string' ? body.sessionId.slice(0, 64) : null,
         api: typeof body.api === 'string' ? body.api : undefined,

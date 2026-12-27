@@ -66,6 +66,23 @@ test('cancel refuses', async () => {
   assert.equal(r.status, 'refused');
 });
 
+test('a held call without identity names the default one it will be sent as', async () => {
+  const sent = [];
+  const calls = createApiCalls({
+    stateDir: mkdtempSync(join(tmpdir(), 'claudar-apicalls-')),
+    broadcast: () => {},
+    apiOf: () => ({ name: 'api', base: 'https://test1.example.com' }),
+    send: async (req) => { sent.push(req.as); return fakeSend(req); },
+    identityOf: async (_api, _url, as) => as ?? 'admin',
+  });
+  const p = calls.send({ sessionId: SID, method: 'GET', target: '/v3/me' }, { by: 'session' });
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(calls.pending()[0].as, 'admin');
+  calls.approve(calls.pending()[0].id);
+  await p;
+  assert.deepEqual(sent, ['admin']);
+});
+
 test('a held call shows what will leave, its secrets masked', async () => {
   const { calls } = setup();
   const p = calls.send({ sessionId: SID, method: 'post', target: '/v3/me', headers: { Authorization: 'Bearer s3', 'x-a': 'one' }, body: { item: 'pen' } }, { by: 'session' });
